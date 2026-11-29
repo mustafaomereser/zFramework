@@ -946,6 +946,29 @@ php terminal db diff                      # what the database and the migrations
 php terminal db diff --prune              # the same list, then asks and drops the tables and columns with no migration
 ```
 
+What `db migrate` does with each table, in order:
+
+```mermaid
+flowchart TD
+    A["each migration class, on its connection"] --> B{"table exists, no --fresh?"}
+    B -- "no" --> C["DROP TABLE IF EXISTS, CREATE TABLE"]
+    B -- "yes" --> D["collations compared with $charset"]
+    D --> E{"file changed since the last run, --force, or a charset to convert?"}
+    E -- "no" --> UP["up to date, skipped"]
+    E -- "yes" --> F["each column: ADD, or MODIFY if it exists"]
+    C --> F
+    F --> G["every index dropped, the declared ones created: unique, index, $suggested_indexes"]
+    G --> H["columns not in the migration dropped"]
+    H --> I["table default collation, with --convert-charset"]
+    I --> J["storage engine; onupdate triggers on PostgreSQL"]
+    J --> K["schema cache cleared; oncreateSeeder() if the table was created"]
+    K --> L["last-migrate.json"]
+```
+
+Without `--convert-charset` a collation that differs is only reported, and counted again at the end
+of the run. An index that is neither on a column (`unique`, `index`) nor in `$suggested_indexes` does
+not survive a migrate of its table.
+
 `db diff` reads every migration, modules included, and lists per connection: tables with no
 migration (`db migrate` leaves them alone), columns with no migration (**the next `db migrate` of
 that table drops them**, so read this first), tables and columns the migrations have but the
@@ -1624,6 +1647,38 @@ inherits the outer prefix and middleware list, and the outer settings are restor
 A `pre()` or `middleware()` written without a `->group()` stays pending and is picked up by the
 next group. Two `middleware()` calls chained at the same level accumulate their class lists;
 only the last call's fallback closure is kept.
+
+### Request lifecycle
+
+Where each kind of middleware runs, and what happens around it:
+
+```mermaid
+flowchart TD
+    A["public_html/index.php"] --> B["bootstrap.php: config, session settings, connections"]
+    B --> C["Run::boot()"]
+    C --> M1["global middlewares: App/Middlewares/autoload.php"]
+    M1 --> P["providers, modules"]
+    P --> R{"route cache?"}
+    R -- "yes" --> R1["cached table, live files included again"]
+    R -- "no" --> R2["route/*.php executed"]
+    R1 --> H["Run::handle(): ob_start()"]
+    R2 --> H
+    H --> PC{"page cache hit?"}
+    PC -- "yes" --> OUT
+    PC -- "no" --> MC["module callbacks: Profiling starts here"]
+    MC --> DY["route/dynamic/"]
+    DY --> RUN["Route::match(), Route::run(): group middlewares, controller, view"]
+    RUN --> ST["Page::store() if the page is cacheable"]
+    ST --> DF{"Defer::after() called?"}
+    DF -- "yes" --> DJ["session written, response released, jobs run"]
+    DF -- "no" --> OUT["shutdown: session written, buffer sent"]
+    DJ --> OUT
+```
+
+An `abort()` or `redirect()` from the module callbacks on sends that response straight away; an
+exception goes to `errorHandler()`. Under FPM the buffer `handle()` opened stays open until shutdown:
+the session cookie needs the headers unsent. Under a RoadRunner worker `boot()` runs once for the
+process and the global middlewares run again on every request.
 
 ---
 
@@ -3179,6 +3234,25 @@ A live file that no longer defines what the cache expects — a closure route ad
 or removed without `route cache` being run again — is reported as a stale cache
 on the next request rather than served as a 404.
 
+How a boot gets its route table:
+
+```mermaid
+flowchart TD
+    CMD["php terminal route cache"] --> FILE["routes.cache.php: the table, a live note where a closure was"]
+    FILE --> B
+    A["Run::boot()"] --> B{"cache file there and caching on?"}
+    B -- "no" --> F["every route/*.php executed"]
+    B -- "yes" --> C{"auto-check: a route file changed?"}
+    C -- "yes" --> F
+    C -- "no" --> T["table loaded with one include"]
+    T --> L["Route::revive(): live files included again, their closures put back"]
+    F --> RB{"auto-check on and a cache file there?"}
+    RB -- "yes" --> W["cache rebuilt from this run"]
+    RB -- "no" --> D
+    W --> D
+    L --> D["route/dynamic/ executed on every request, merged in"]
+```
+
 ### APCu (recommended)
 
 With the `apcu` extension installed, the table scheme is held in shared memory
@@ -3241,6 +3315,25 @@ migration loses it at its next `db migrate` unless it is written there too). Onl
 suggest right now is accepted. It needs `debug` on, because `/profiling` has no login, and it shows
 the statement without its bound values. With the analyzer on, a request's
 record says `analyzer`: its queries ran twice.
+
+```mermaid
+flowchart TD
+    Q["a SELECT through DB::prepare()"] --> C{"debug on, queryAnalyze sampled it, no ignoreAnalyze?"}
+    C -- "no" --> X["not analysed"]
+    C -- "yes" --> S{"would running it again act? @var :=, GET_LOCK(), SLEEP()"}
+    S -- "yes" --> E1["EXPLAIN only"]
+    S -- "no" --> E2["EXPLAIN and a measured run: ANALYZE on MariaDB, EXPLAIN ANALYZE on MySQL"]
+    E1 --> R["recorded: analysis/queries/*.jsonl or system_db_collector"]
+    E2 --> R
+    R --> P["Queries tab of /profiling: grouped by fingerprint, index suggestions"]
+    P --> W["Write to migration: static $suggested_indexes"]
+    P --> N["Run now: CREATE INDEX on the spot"]
+    W --> M["created by the next db migrate, and kept"]
+    N --> M2["dropped by the next db migrate of a table that has a migration"]
+```
+
+`SQL_CALC_FOUND_ROWS` is not analysed at all: the analyzer's statement would become the one
+`FOUND_ROWS()` answers for.
 
 Two switches on purpose: the module can be disabled in its `info.php` and then
 nothing is recorded whatever the config says, and the config can be off while the
