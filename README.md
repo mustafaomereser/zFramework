@@ -949,20 +949,42 @@ php terminal db diff --prune              # the same list, then asks and drops t
 What `db migrate` does with each table, in order:
 
 ```mermaid
-flowchart TD
-    A["each migration class, on its connection"] --> B{"table exists, no --fresh?"}
-    B -- "no" --> C["DROP TABLE IF EXISTS, CREATE TABLE"]
-    B -- "yes" --> D["collations compared with $charset"]
-    D --> E{"file changed since the last run, --force, or a charset to convert?"}
-    E -- "no" --> UP["up to date, skipped"]
-    E -- "yes" --> F["each column: ADD, or MODIFY if it exists"]
-    C --> F
-    F --> G["every index dropped, the declared ones created: unique, index, $suggested_indexes"]
-    G --> H["columns not in the migration dropped"]
-    H --> I["table default collation, with --convert-charset"]
-    I --> J["storage engine; onupdate triggers on PostgreSQL"]
-    J --> K["schema cache cleared; oncreateSeeder() if the table was created"]
-    K --> L["last-migrate.json"]
+flowchart LR
+    A["migration class<br/>on its connection"] --> B{"table exists<br/>no --fresh?"}
+
+    subgraph Decide["is there work?"]
+        direction TB
+        D["collations compared<br/>with $charset"]
+        E{"file changed · --force ·<br/>charset to convert?"}
+        UP["up to date<br/>skipped"]
+        D --> E
+        E -- "no" --> UP
+    end
+
+    C["DROP TABLE IF EXISTS<br/>CREATE TABLE"]
+
+    subgraph Apply["the table"]
+        direction TB
+        F["each column<br/>ADD, or MODIFY if it exists"]
+        G["every index dropped<br/>declared ones created:<br/>unique · index · $suggested_indexes"]
+        H["columns not in the<br/>migration dropped"]
+        I["table default collation<br/>with --convert-charset"]
+        J["storage engine<br/>PostgreSQL onupdate triggers"]
+        F --> G --> H --> I --> J
+    end
+
+    subgraph Finish["afterwards"]
+        direction TB
+        K["schema cache cleared"]
+        S["oncreateSeeder()<br/>if the table was created"]
+        L["last-migrate.json"]
+        K --> S --> L
+    end
+
+    B -- "yes" --> D
+    B -- "no" --> C --> F
+    E -- "yes" --> F
+    J --> K
 ```
 
 Without `--convert-charset` a collation that differs is only reported, and counted again at the end
@@ -1653,26 +1675,43 @@ only the last call's fallback closure is kept.
 Where each kind of middleware runs, and what happens around it:
 
 ```mermaid
-flowchart TD
-    A["public_html/index.php"] --> B["bootstrap.php: config, session settings, connections"]
-    B --> C["Run::boot()"]
-    C --> M1["global middlewares: App/Middlewares/autoload.php"]
-    M1 --> P["providers, modules"]
-    P --> R{"route cache?"}
-    R -- "yes" --> R1["cached table, live files included again"]
-    R -- "no" --> R2["route/*.php executed"]
-    R1 --> H["Run::handle(): ob_start()"]
-    R2 --> H
-    H --> PC{"page cache hit?"}
+flowchart LR
+    subgraph Boot["Run::boot()"]
+        direction TB
+        B["bootstrap.php<br/>config · session · connections"]
+        M1["global middlewares<br/>App/Middlewares/autoload.php"]
+        P["providers · modules"]
+        R{"route cache?"}
+        R1["cached table<br/>live files included again"]
+        R2["route/*.php<br/>executed"]
+        B --> M1 --> P --> R
+        R -- "yes" --> R1
+        R -- "no" --> R2
+    end
+
+    subgraph Handle["Run::handle() · ob_start()"]
+        direction TB
+        PC{"page cache hit?"}
+        MC["module callbacks<br/>Profiling starts here"]
+        DY["route/dynamic/"]
+        RUN["Route::match · run<br/>group middlewares · controller · view"]
+        ST["Page::store()<br/>if cacheable"]
+        PC -- "no" --> MC --> DY --> RUN --> ST
+    end
+
+    subgraph After["after the response"]
+        direction TB
+        DF{"Defer::after() called?"}
+        DJ["session written<br/>response released · jobs run"]
+        OUT["shutdown<br/>session written · buffer sent"]
+        DF -- "yes" --> DJ --> OUT
+        DF -- "no" --> OUT
+    end
+
+    R1 --> PC
+    R2 --> PC
     PC -- "yes" --> OUT
-    PC -- "no" --> MC["module callbacks: Profiling starts here"]
-    MC --> DY["route/dynamic/"]
-    DY --> RUN["Route::match(), Route::run(): group middlewares, controller, view"]
-    RUN --> ST["Page::store() if the page is cacheable"]
-    ST --> DF{"Defer::after() called?"}
-    DF -- "yes" --> DJ["session written, response released, jobs run"]
-    DF -- "no" --> OUT["shutdown: session written, buffer sent"]
-    DJ --> OUT
+    ST --> DF
 ```
 
 An `abort()` or `redirect()` from the module callbacks on sends that response straight away; an
@@ -3237,20 +3276,32 @@ on the next request rather than served as a 404.
 How a boot gets its route table:
 
 ```mermaid
-flowchart TD
-    CMD["php terminal route cache"] --> FILE["routes.cache.php: the table, a live note where a closure was"]
+flowchart LR
+    CMD["php terminal route cache"] --> FILE[("routes.cache.php<br/>the table · a live note<br/>where a closure was")]
+
+    subgraph Boot["Run::boot()"]
+        direction TB
+        B{"cache file there<br/>caching on?"}
+        C{"auto-check:<br/>a route file changed?"}
+        T["table loaded<br/>with one include"]
+        L["Route::revive()<br/>live files included again<br/>closures put back"]
+        F["every route/*.php<br/>executed"]
+        RB{"auto-check on<br/>cache file there?"}
+        W["cache rebuilt<br/>from this run"]
+        B -- "yes" --> C
+        B -- "no" --> F
+        C -- "yes" --> F
+        C -- "no" --> T --> L
+        F --> RB
+        RB -- "yes" --> W
+    end
+
+    D["route/dynamic/<br/>executed on every request<br/>merged in"]
+
     FILE --> B
-    A["Run::boot()"] --> B{"cache file there and caching on?"}
-    B -- "no" --> F["every route/*.php executed"]
-    B -- "yes" --> C{"auto-check: a route file changed?"}
-    C -- "yes" --> F
-    C -- "no" --> T["table loaded with one include"]
-    T --> L["Route::revive(): live files included again, their closures put back"]
-    F --> RB{"auto-check on and a cache file there?"}
-    RB -- "yes" --> W["cache rebuilt from this run"]
-    RB -- "no" --> D
+    L --> D
     W --> D
-    L --> D["route/dynamic/ executed on every request, merged in"]
+    RB -- "no" --> D
 ```
 
 ### APCu (recommended)
@@ -3317,19 +3368,39 @@ the statement without its bound values. With the analyzer on, a request's
 record says `analyzer`: its queries ran twice.
 
 ```mermaid
-flowchart TD
-    Q["a SELECT through DB::prepare()"] --> C{"debug on, queryAnalyze sampled it, no ignoreAnalyze?"}
+flowchart LR
+    Q["a SELECT<br/>through DB::prepare()"] --> C{"debug · queryAnalyze sampled ·<br/>no ignoreAnalyze?"}
     C -- "no" --> X["not analysed"]
-    C -- "yes" --> S{"would running it again act? @var :=, GET_LOCK(), SLEEP()"}
-    S -- "yes" --> E1["EXPLAIN only"]
-    S -- "no" --> E2["EXPLAIN and a measured run: ANALYZE on MariaDB, EXPLAIN ANALYZE on MySQL"]
-    E1 --> R["recorded: analysis/queries/*.jsonl or system_db_collector"]
+
+    subgraph Analyzer["DbCollector"]
+        direction TB
+        S{"would running it<br/>again act?<br/>@var := · GET_LOCK() · SLEEP()"}
+        E1["EXPLAIN only"]
+        E2["EXPLAIN + a measured run<br/>MariaDB ANALYZE ·<br/>MySQL EXPLAIN ANALYZE"]
+        S -- "yes" --> E1
+        S -- "no" --> E2
+    end
+
+    R[("analysis/queries/*.jsonl<br/>or system_db_collector")]
+
+    subgraph Tab["Queries tab of /profiling"]
+        direction TB
+        P["grouped by fingerprint<br/>index suggestions"]
+        W["Write to migration<br/>static $suggested_indexes"]
+        N["Run now<br/>CREATE INDEX on the spot"]
+        P --> W
+        P --> N
+    end
+
+    M["next db migrate<br/>creates it, and keeps it"]
+    M2["next db migrate of a table<br/>with a migration drops it"]
+
+    C -- "yes" --> S
+    E1 --> R
     E2 --> R
-    R --> P["Queries tab of /profiling: grouped by fingerprint, index suggestions"]
-    P --> W["Write to migration: static $suggested_indexes"]
-    P --> N["Run now: CREATE INDEX on the spot"]
-    W --> M["created by the next db migrate, and kept"]
-    N --> M2["dropped by the next db migrate of a table that has a migration"]
+    R --> P
+    W --> M
+    N --> M2
 ```
 
 `SQL_CALC_FOUND_ROWS` is not analysed at all: the analyzer's statement would become the one
