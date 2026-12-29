@@ -83,10 +83,14 @@ return [
      *          templates so edits show up without clearing anything; on in
      *          production. Clear with `php terminal cache clear views`.
      * minify   Strip whitespace from the compiled output.
+     * auto-check  Notice an edited template and compile it again. Costs one stat
+     *          per file a view is made of, per render. Turn off in production only
+     *          where every deploy runs `php terminal cache clear views`.
      */
     'view' => [
         'caching' => true,
         'minify'  => true,
+        'auto-check' => true,
     ],
 
     /**

@@ -88,5 +88,37 @@ test('an email address is not a directive, @@ escapes one', function () use ($wr
 
 test('compiled files are written atomically', function () use ($tmp) {
     same([], (array) glob("$tmp/cache/*.tmp"), 'no temp files left behind');
-    truthy(is_file("$tmp/cache/t.js.manifest.json"), 'manifest exists');
+    truthy(is_file("$tmp/cache/t.js.manifest.php"), 'manifest exists');
+});
+
+test('an edited template is compiled again, unless auto-check is off', function () use ($write, $tmp) {
+    $write('edit', 'one');
+    same('one', trim(View::view('t.edit')));
+
+    $write('edit', 'two');
+    touch("$tmp/views/t/edit.php", time() + 5);
+    clearstatcache();
+    same('two', trim(View::view('t.edit')), 'the edit was not noticed');
+
+    $config = View::$config;
+    View::setSettings(['auto-check' => false] + $config);
+    try {
+        $write('edit', 'three');
+        touch("$tmp/views/t/edit.php", time() + 10);
+        clearstatcache();
+        same('two', trim(View::view('t.edit')), 'auto-check off still looked at the template');
+        View::clearCache();
+        same('three', trim(View::view('t.edit')), 'clearing the cache did not bring the edit');
+    } finally {
+        View::setSettings($config);
+    }
+});
+
+test('a broken manifest is compiled over, an old json one is removed', function () use ($write, $tmp) {
+    $write('old', 'x');
+    file_put_contents("$tmp/cache/t.old.manifest.json", '{}');
+    file_put_contents("$tmp/cache/t.old.manifest.php", '<?php return 5;');
+    same('x', trim(View::view('t.old')));
+    falsy(is_file("$tmp/cache/t.old.manifest.json"), 'the json manifest stayed behind');
+    truthy(is_array(include("$tmp/cache/t.old.manifest.php")), 'the manifest was not rewritten');
 });

@@ -59,6 +59,8 @@ class View
      *   caching  - enable/disable caching (recommended: false in dev, true in prod)
      *   caches   - cache directory path
      *   minify   - enable/disable HTML minification
+     *   auto-check - compare template mtimes on every render (default); off, a
+     *              cached view is served until the cache is cleared
      */
     public static function setSettings(array $config = []): void
     {
@@ -173,7 +175,7 @@ class View
      */
     private static function getManifestPath(string $view_name): string
     {
-        return self::$config['caches'] . '/' . self::sanitizeViewName($view_name) . '.manifest.json';
+        return self::$config['caches'] . '/' . self::sanitizeViewName($view_name) . '.manifest.php';
     }
 
     /**
@@ -187,21 +189,21 @@ class View
     /**
      * Try to serve from cache without compiling.
      *
-     * Reads the JSON manifest to get file paths and their stored mtimes,
-     * compares with current filemtime (metadata only, no file content reads).
+     * Reads the manifest - a PHP file, so opcache keeps it - and compares the
+     * mtimes in it with the files' current ones, unless auto-check is off.
      * Returns [cache_path, bind_keys] if fresh, null otherwise.
      */
     private static function tryCache(string $view_name): ?array
     {
         $manifestPath = self::getManifestPath($view_name);
-        if (!file_exists($manifestPath)) return null;
+        if (!is_file($manifestPath)) return null;
 
-        $manifest = json_decode(file_get_contents($manifestPath), true);
+        $manifest = @include($manifestPath);
         # 'views' rather than the older 'binds': that list named only the views
         # bound at compile time, so a manifest carrying it is recompiled once.
         if (!is_array($manifest) || !isset($manifest['files'], $manifest['views'])) return null;
 
-        foreach ($manifest['files'] as $file => $mtime) if (!is_file($file) || filemtime($file) !== $mtime) return null;
+        if (self::$config['auto-check'] ?? true) foreach ($manifest['files'] as $file => $mtime) if (!is_file($file) || filemtime($file) !== $mtime) return null;
 
         $cachePath = self::getCachePath($view_name);
         if (!file_exists($cachePath)) return null;
@@ -231,7 +233,13 @@ class View
         # that passed tryCache() in that window included half a template.
         $cachePath = self::getCachePath($view_name);
         self::writeAtomic($cachePath, $compiled);
-        self::writeAtomic(self::getManifestPath($view_name), json_encode($manifest));
+        self::writeAtomic($manifestPath = self::getManifestPath($view_name), '<?php return ' . var_export($manifest, true) . ';');
+
+        # With opcache.validate_timestamps off both would stay as first loaded.
+        if (function_exists('opcache_invalidate')) foreach ([$cachePath, $manifestPath] as $file) @opcache_invalidate($file, true);
+
+        # What older versions wrote.
+        @unlink(substr($manifestPath, 0, -4) . '.json');
 
         return $cachePath;
     }

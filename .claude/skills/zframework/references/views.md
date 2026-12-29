@@ -269,7 +269,8 @@ by a non-word character compiles.
   new directive named `pag` would also swallow `@page`.
 - `<style>` blocks are masked before parsing so CSS `@media`/`@keyframes` survive
   (`View::maskCssAtRules()`).
-- Compiled output goes to `zFramework/storage/views/*.compiled.php` with an mtime manifest.
+- Compiled output goes to `zFramework/storage/views/*.compiled.php` with an mtime manifest (`*.manifest.php`;
+  `view.auto-check => false` stops comparing the mtimes).
   Clear it with **`php terminal cache clear views`**. The command takes a fixed option list
   (`views|sessions|pages|ratelimit|logs`); a directory that does not exist yet clears 0.
 - Caching and minify are both on by default (`framework.view`); turn caching off

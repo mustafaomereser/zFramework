@@ -27,6 +27,7 @@ commit it, never hand-write it.
 'view' => [
     'caching' => true,       // off while writing templates; on in production
     'minify'  => true,
+    'auto-check' => true,    // false: edits show only after `php terminal cache clear views`
 ],
 'route' => [
     'caching'    => true,    // serve from the cache built by `php terminal route cache`

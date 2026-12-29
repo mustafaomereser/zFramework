@@ -2166,7 +2166,7 @@ return [
     'force-https'  => false,   // redirect http → https
     'x-powered-by' => true,    // false hides the header
     'pagination'   => ['default-view' => 'layouts.pagination.default'],
-    'view'     => ['caching' => true, 'minify' => true],
+    'view'     => ['caching' => true, 'minify' => true, 'auto-check' => true],
     'route'    => ['caching' => true, 'auto-check' => false],
     'log'      => ['enabled' => true, 'level' => 'debug', 'days' => 14],
     'throttle' => ['enabled' => true, 'limit' => 60, 'window' => 60, 'by' => 'ip', 'block' => 0],
@@ -2545,6 +2545,8 @@ back.
   `getallheaders()` exists there. The shipped middleware reads `$_SERVER['HTTP_AUTH_TOKEN']`.
 - **The table scheme is served from opcache** (§19), which matters from a few dozen tables up, and
   routes with parameters are indexed by their first segment. Nothing to do for either.
+- **A cached view's manifest is a PHP file**, kept by opcache; views are compiled once more after the
+  update. `view.auto-check => false` also skips looking at the templates.
 - **`cPanel\Cron` works** - it called UAPI, which has no cron, and failed every time. It is API 2
   now: `edit()` takes the `linekey` from `list()`, `delete()` the line number (`count`).
 
@@ -3114,8 +3116,9 @@ fonts or scripts fetched from anywhere.
 
 ```php
 'view' => [
-    'caching' => true,   // compile templates once
-    'minify'  => true,
+    'caching'    => true,   // compile templates once
+    'minify'     => true,
+    'auto-check' => true,   // notice an edited template: one stat per file per render
 ],
 ```
 
@@ -3127,7 +3130,8 @@ which returns the value and `null` when unset.
 Compiled views live in `zFramework/storage/views`. The manifest tracks every
 file a template depends on — layouts and nested includes as well — so a changed
 partial invalidates the cache on its own. Clear it on deploy anyway:
-`View::clearCache()`.
+`php terminal cache clear views`. With `auto-check` off nothing is compared and an
+edit shows only after that command, so turn it off only where every deploy runs it.
 
 ### PHP settings
 
