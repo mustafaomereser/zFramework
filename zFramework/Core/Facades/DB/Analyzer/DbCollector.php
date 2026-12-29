@@ -92,6 +92,9 @@ class DbCollector
             # MariaDB's ANALYZE is its EXPLAIN with the measurements added, so one
             # statement is enough there. MySQL needs both: the JSON plan for the
             # structure, the tree for what really happened.
+            # Newer MySQL answers in another JSON shape unless asked for the first one.
+            if (!$mariadb && version_compare((string) $pdo->getAttribute(\PDO::ATTR_SERVER_VERSION), '8.3.0', '>=')) $pdo->exec('SET SESSION explain_json_format_version = 1');
+
             $statement = $mariadb && $measure ? self::measureStatement($pdo, $executed, true) : "EXPLAIN FORMAT=JSON $executed";
             $plan      = $pdo->query($statement)->fetchColumn();
             if ($plan) self::walkPlan(self::decodePlan($plan), $aliases, $tables);
