@@ -231,6 +231,10 @@ The first entry is the default; a model picks another with `public $db = 'name'`
   which doubles the wait. Measured against a dead server: `127.0.0.1` 2 s, `localhost` 4 s,
   unreachable IP 21 s.
 
+The database name comes from the dsn's `dbname` when it is plain lower case (`[a-z0-9_]+`);
+anything else costs a `SELECT DATABASE()` per request. Do not switch with `USE` on a persistent
+connection - add an entry.
+
 MongoDB connections live in **`database/mongoconnections.php`** (sibling of connections.php,
 first entry default, empty = off; needs `extension=mongodb`); models extend
 `Abstracts\MongoModel` with `public $connection` picking an entry. See api.md.

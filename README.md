@@ -2528,6 +2528,9 @@ back.
   each other. The same key written twice: the last one wins, as before.
 - **Two models on one table keep their own relations**, and `closureMode(false)` reaches the rows
   `with()` brings.
+- **The database name is read from the dsn**, one query less per request. A dsn without a plain lower
+  case `dbname` is still settled by asking the server. If you switch databases with `USE` on a
+  persistent connection, give that database its own entry instead.
 - **`paginate()` opens no session** for a visitor who has none; it used to leave a session file and
   a cookie behind on every anonymous listing.
 - **RoadRunner: `File::upload()` and the `API` middleware work.** `$_FILES` has PHP's own shape, and

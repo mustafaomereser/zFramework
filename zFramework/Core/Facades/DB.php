@@ -172,6 +172,9 @@ class DB
             $new_connection = true;
             $GLOBALS['databases']['connected'][$this->db]['driver'] = $connection->getAttribute(\PDO::ATTR_DRIVER_NAME);
             $GLOBALS['databases']['connections'][$this->db]         = $connection;
+
+            # Left out when the dsn does not settle it; the driver then asks the server.
+            if ($name = self::dsnDatabase($parameters[0])) $GLOBALS['databases']['connected'][$this->db]['name'] = $name;
         }
 
         $this->driver = $GLOBALS['databases']['connected'][$this->db]['driver'];
@@ -185,6 +188,25 @@ class DB
 
         if (isset($new_connection)) $this->tables();
         return $this->connection = $GLOBALS['databases']['connections'][$this->db];
+    }
+
+    /**
+     * The database a dsn names, which saves asking the server on every request.
+     *
+     * Only where the server is sure to answer the same: it may fold `Shop` to
+     * `shop`, and one database under two names would keep two schemes. So a plain
+     * lower case name, written once - anything else is null.
+     *
+     * @param string $dsn
+     * @return string|null
+     */
+    private static function dsnDatabase(string $dsn): ?string
+    {
+        $key = str_starts_with($dsn, 'sqlsrv:') ? '(?i:database)' : 'dbname';
+        if (preg_match_all("/[:;\\s]$key\\s*=/", $dsn) !== 1) return null;
+
+        # pgsql also separates with spaces; a doubled ; is an escaped one.
+        return preg_match("/[:;\\s]$key\\s*=\\s*([a-z0-9_]+)\\s*(?=$|;(?!;)|\\s\\w+\\s*=)/", $dsn, $match) ? $match[1] : null;
     }
 
     /**

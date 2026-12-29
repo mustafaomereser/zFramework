@@ -21,7 +21,7 @@ class MySQLBackup
     public function __construct($db, $config = [])
     {
         $this->db      = $db;
-        $this->dbname  = $this->db->prepare('select database()')->fetchColumn();
+        $this->dbname  = $this->db->dbname;
         $this->config  = $config;
     }
 

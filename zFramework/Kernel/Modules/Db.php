@@ -44,7 +44,7 @@ class Db
         self::$driver            = self::$db->connection()->getAttribute(\PDO::ATTR_DRIVER_NAME);
 
         $previous     = self::$dbname;
-        self::$dbname = self::$db->prepare(self::pg() ? 'SELECT current_database() AS dbname' : 'SELECT database() AS dbname')->fetch(\PDO::FETCH_ASSOC)['dbname'];
+        self::$dbname = self::$db->dbname;
 
         # $tables lists what exists in the database we are connected to, so it stops
         # being an answer the moment that changes. migrate() reconnects per migration
