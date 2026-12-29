@@ -148,6 +148,9 @@ compareColumnsLength(array $data): array         forgetScheme()
 connection(): object|bool
 beginTransaction()  commit()  rollback()          // MySQL: requires InnoDB; other drivers: always allowed
 // Connection lost inside a transaction: every query and commit() throw until rollback(). Never retried there.
+// Outside one a query is sent again once, except a write whose answer was lost (MySQL 2013): it may have run.
+// A key pointed at another database (tenants): create new instances. One kept from before throws if it has to
+// reconnect, it never runs on the next tenant's database.
 ```
 
 ### Relations (`Traits\DB\RelationShips`)

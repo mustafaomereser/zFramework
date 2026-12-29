@@ -2513,7 +2513,8 @@ back.
 - **The query analyzer records on MySQL 8.** It asked for a JSON form of `EXPLAIN ANALYZE` that
   MySQL 8.0 and 8.4 do not have, failed silently, and wrote nothing. On MariaDB a join now reports
   every table, not the last. `fingerprint` ignores placeholder names and the length of `IN` lists,
-  so rows already in `system_db_collector` will not group with new ones.
+  so rows already in `system_db_collector` will not group with new ones. MySQL versions whose JSON plan
+  defaults to the newer shape (`explain_json_format_version` 2) are asked for the one it reads.
 - **`db migrate` respects `$charset` on existing tables** (§2.5). A `MODIFY` no longer moves a column
   to the table's default collation, and a table that differs is reported; `--convert-charset`
   converts it. Check that a `$charset = 'utf8_general_ci'` copied from older docs is what you mean:
@@ -2526,10 +2527,13 @@ back.
 - **A connection lost inside a transaction fails the transaction** (§2.7). The query used to be sent
   again on a new connection, outside the transaction, and was kept while everything before it was
   rolled back. Now nothing is written until `rollback()`, and `commit()` throws.
+- **An instance does not follow its connection key to another database.** Kept from one tenant and
+  reconnecting after the key was pointed at the next, it ran its query there; now it throws (§2.7).
 - **A write is not repeated when its answer was lost** (MySQL 2013) - it may already have run. Reads,
   and writes that never left (2006, 4031), are still sent again.
 - **Session writes only the keys a request changed**, so two requests of one visitor no longer undo
-  each other. The same key written twice: the last one wins, as before.
+  each other. The same key written twice: the last one wins, as before. New: `Session::exists()`
+  tells whether the visitor has a session without opening one.
 - **Two models on one table keep their own relations**, and `closureMode(false)` reaches the rows
   `with()` brings.
 - **The database name is read from the dsn**, one query less per request. A dsn without a plain lower
