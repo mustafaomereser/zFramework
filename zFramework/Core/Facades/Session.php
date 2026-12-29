@@ -13,6 +13,12 @@ class Session
     private static array $changed = [];
 
     /**
+     * What was stored when a new visitor's session was opened and left open; null
+     * once it is closed. See load().
+     */
+    private static ?array $held = null;
+
+    /**
      * Whether the shutdown flush is already registered. PHP keeps every
      * registration, and load() runs once per request: under a worker that was
      * one retained callback per request, ~115 bytes each, for the life of the
@@ -23,6 +29,10 @@ class Session
     /**
      * Load session into memory once, release the lock immediately.
      * Registers a shutdown flush so the lock is never held during request execution.
+     *
+     * A visitor without a session cookie is the exception: nobody else knows the
+     * new id, so there is no one to lock out, and the session stays open until
+     * flush() instead of being written, opened and read a second time.
      */
     private static function load(): void
     {
@@ -38,6 +48,8 @@ class Session
             return;
         }
 
+        $new = session_status() === PHP_SESSION_NONE && !isset($_COOKIE[session_name()]) && !defined('ZF_WORKER');
+
         if (session_status() === PHP_SESSION_NONE) {
             # PHP's session module sends its own Cache-Control and a 1981 Expires
             # unless the limiter is empty. Those landed on top of whatever the
@@ -49,7 +61,8 @@ class Session
             session_start();
         }
         self::$cache = $_SESSION ?? [];
-        session_write_close();
+        if ($new && session_status() === PHP_SESSION_ACTIVE) self::$held = self::$cache;
+        else session_write_close();
 
         if (!self::$flushRegistered) {
             self::$flushRegistered = true;
@@ -85,7 +98,14 @@ class Session
      */
     public static function flush(): void
     {
-        if (!self::$dirty || self::$cache === null) return;
+        if (self::$cache === null) return;
+        if (!self::$dirty) {
+            if (self::$held !== null) {
+                self::reopen();
+                session_write_close();
+            }
+            return;
+        }
 
         # Memory only outside a request; see load().
         if (PHP_SAPI === 'cli' && !defined('ZF_WORKER')) {
@@ -93,10 +113,24 @@ class Session
             return;
         }
 
-        if (session_status() === PHP_SESSION_NONE) session_start();
+        self::reopen();
         self::merge();
         self::$dirty = false;
         session_write_close();
+    }
+
+    /**
+     * Have the session open with what is stored in it. One held open since load()
+     * goes back to what it held: $_SESSION written past this class never counted.
+     *
+     * @return void
+     */
+    private static function reopen(): void
+    {
+        if (session_status() === PHP_SESSION_NONE) session_start();
+        elseif (self::$held !== null) $_SESSION = self::$held;
+
+        self::$held = null;
     }
 
     /**
@@ -147,8 +181,8 @@ class Session
         if (session_status() === PHP_SESSION_NONE) {
             session_cache_limiter('');
             self::cookieParams();
-            session_start();
         }
+        self::reopen();
 
         # What this request has changed so far goes along to the new id.
         self::merge();

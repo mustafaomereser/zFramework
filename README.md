@@ -2556,6 +2556,9 @@ back.
 - **The table scheme is served from opcache** (§19), which matters from a few dozen tables up, and
   routes with parameters are indexed by their first segment. Nothing to do for either.
 - **New: `search()` and the `fulltext` migration flag** (§2, §2.5) for search boxes on large tables.
+- **A new visitor's session is opened once per request**, not twice, and stays open until the end of it.
+  Code that calls `session_start()` itself after using `Session` gets PHP's "already active" notice there;
+  use `Session` instead. Visitors who already have a session are never locked, as before.
 - **A cached view's manifest is a PHP file**, kept by opcache; views are compiled once more after the
   update. `view.auto-check => false` also skips looking at the templates.
 - **`cPanel\Cron` works** - it called UAPI, which has no cron, and failed every time. It is API 2

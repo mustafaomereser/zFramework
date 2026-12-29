@@ -76,3 +76,77 @@ test('a new id takes the changes along', function () use ($child) {
         Session::flushRequestState();
         echo json_encode($stored());'));
 });
+
+/**
+ * Real requests, since a new visitor's session is only held open under a web
+ * server. Every operation of the store is counted.
+ */
+$port = random_int(8700, 8799);
+file_put_contents("$dir/web.php", '<?php
+    require ' . var_export(BASE_PATH . '/zFramework/Core/Facades/Session.php', true) . ';
+    use zFramework\Core\Facades\Session;
+    class Counted extends SessionHandler {
+        public static int $opens = 0;
+        public function open(string $path, string $name): bool { self::$opens++; return parent::open($path, $name); }
+    }
+    session_save_path(' . var_export($dir, true) . ');
+    session_set_save_handler(new Counted, false);
+    ob_start();
+    $out = null;
+    switch (parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH)) {
+        case "/set":   Session::set("token", $_GET["v"]); break;
+        case "/read":  $out = Session::get("token"); break;
+        case "/raw":   Session::get("x"); $_SESSION["raw"] = 1; Session::set("token", "t"); break;
+        case "/throw": try { Session::callback(function () { $_SESSION["half"] = 1; throw new Exception; }); } catch (Exception) {} break;
+        case "/login": Session::set("token", "in"); $out = session_id(); Session::regenerate(); $out = $out !== session_id(); break;
+        case "/all":   $out = Session::callback(fn() => $_SESSION); break;
+    }
+    $status = session_status();
+    Session::flush();
+    echo json_encode(["out" => $out, "held" => $status === PHP_SESSION_ACTIVE, "after" => session_status() === PHP_SESSION_ACTIVE, "opens" => Counted::$opens]);');
+
+$null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+$srv  = @proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$dir/web.php"], [1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']], $pipes, $dir);
+Test::cleanup(function () use ($srv) {
+    if (!is_resource($srv)) return;
+    proc_terminate($srv);
+    proc_close($srv);
+});
+
+/** [answer, session cookie of the response or the one sent] */
+$visit = function (string $path, ?string $cookie = null) use ($port): array {
+    $context = stream_context_create(['http' => ['header' => $cookie ? "Cookie: $cookie" : '', 'timeout' => 5]]);
+    $body    = @file_get_contents("http://127.0.0.1:$port$path", false, $context);
+    foreach ($http_response_header ?? [] as $header) if (preg_match('/^Set-Cookie: (PHPSESSID=[^;]+)/i', $header, $match)) $cookie = $match[1];
+    return [json_decode((string) $body, true), $cookie];
+};
+
+for ($i = 0; $i < 40 && !($up = $visit('/')[0]); $i++) usleep(100000);
+if (!$up) {
+    test('a new visitor', fn() => skip('php -S did not start'));
+    return;
+}
+
+test('a new visitor\'s session is opened once and is there on the next request', function () use ($visit) {
+    [$first, $cookie] = $visit('/set?v=abc');
+    same(1, $first['opens'], 'opened to read and again to write');
+    same(false, $first['after'], 'closed at the end');
+
+    [$next] = $visit('/read', $cookie);
+    same('abc', $next['out']);
+    same(false, $next['held'], 'a known visitor\'s session is never kept locked');
+});
+
+test('only what went through Session is written, held open or not', function () use ($visit) {
+    [, $cookie] = $visit('/raw');
+    same(['token' => 't'], $visit('/all', $cookie)[0]['out']);
+
+    [, $cookie] = $visit('/throw');
+    same([], $visit('/all', $cookie)[0]['out'], 'a closure that threw left half its work');
+});
+
+test('a new visitor who signs in gets a new id with the session in it', function () use ($visit) {
+    [$login, $cookie] = $visit('/login');
+    same(true, $login['out']);
+    same('in', $visit('/read', $cookie)[0]['out']);
+});
