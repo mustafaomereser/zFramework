@@ -184,7 +184,12 @@ class DB
         # use - constructing one per model would ask the server for the database
         # name each time.
         $this->builder = $GLOBALS['databases']['builders'][$this->db] ??= (new ("\zFramework\Core\Facades\DB\Drivers\\$this->driver")($this));
-        $this->dbname  = $GLOBALS['databases']['connected'][$this->db]['name'];
+        $name          = $GLOBALS['databases']['connected'][$this->db]['name'];
+
+        # Only a dropped connection brings an instance here a second time. The key may
+        # have been pointed at another tenant since, and its queries are not for that one.
+        if (isset($this->dbname) && $this->dbname !== $name) throw new \RuntimeException("DB: this instance was connected to `{$this->dbname}`, `{$this->db}` is now `$name`. Create a new one.");
+        $this->dbname = $name;
 
         if (isset($new_connection)) $this->tables();
         return $this->connection = $GLOBALS['databases']['connections'][$this->db];
@@ -440,8 +445,11 @@ class DB
      * stays in shared memory; decoding the JSON on every request grows with the
      * number of tables.
      *
-     * The copy is named after the JSON it came from, so a changed scheme is a new
-     * file and opcache.validate_timestamps=0 can not serve the old one.
+     * Two files. A small one beside the JSON, named after its mtime and size, so a
+     * changed scheme is a new name and opcache.validate_timestamps=0 can not serve
+     * the old one. It holds the hash of the other, the scheme itself: tenants with
+     * the same tables share that one, or every tenant would take its own few
+     * hundred KB of opcache.
      *
      * @param string $path
      * @param int    $mtime
@@ -452,19 +460,40 @@ class DB
         if (!$mtime) return false;
 
         $compiled = self::opcached() ? substr($path, 0, -4) . $mtime . '-' . @filesize($path) . '.php' : null;
-        if ($compiled && is_file($compiled) && is_array($data = @include $compiled)) return $data;
+        $shared   = $this->cache_dir . '/_schemes/';
+
+        if ($compiled && is_file($compiled) && is_string($hash = @include $compiled)) {
+            # A full opcache would compile it on every request, dearer than the JSON.
+            $file = $shared . $hash . '.php';
+            if (!@opcache_is_script_cached($file) && (@opcache_get_status(false)['cache_full'] ?? false)) $compiled = null;
+            elseif (is_array($data = @include $file)) return $data;
+        }
 
         $data = json_decode((string) @file_get_contents($path), true);
         if (!$data) return false;
 
         if ($compiled) {
             $this->dropCompiledSchemes();
-            $temporary = $compiled . '.' . getmypid() . '.tmp';
-            if (@file_put_contents($temporary, "<?php\nreturn " . var_export($data, true) . ";") !== false && !@rename($temporary, $compiled)) @unlink($temporary);
-            @opcache_invalidate($compiled, true);
+            $content = "<?php\nreturn " . var_export($data, true) . ";";
+            $hash    = md5($content);
+
+            if (!is_file($shared . $hash . '.php')) {
+                # Old ones nobody may be using; one that is still in use is written again.
+                foreach (glob($shared . '*.php') ?: [] as $file) if (@filemtime($file) < time() - 2592000) @unlink($file);
+                self::writeCompiled($shared . $hash . '.php', $content);
+            }
+            self::writeCompiled($compiled, "<?php\nreturn '$hash';");
         }
 
         return $data;
+    }
+
+    private static function writeCompiled(string $file, string $content): void
+    {
+        @mkdir(dirname($file), 0755, true);
+        $temporary = $file . '.' . getmypid() . '.tmp';
+        if (@file_put_contents($temporary, $content) !== false && !@rename($temporary, $file)) @unlink($temporary);
+        @opcache_invalidate($file, true);
     }
 
     private function dropCompiledSchemes(): void

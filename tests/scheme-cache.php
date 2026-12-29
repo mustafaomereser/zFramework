@@ -42,7 +42,7 @@ file_put_contents("$dir/index.php", '<?php
     zFramework\Run::includer(FRAMEWORK_PATH . "/modules", false);
     $db = (new zFramework\Core\Facades\DB(' . var_export(Test::db(), true) . '))->table(' . var_export($table, true) . ');
     if (isset($_GET["paginate"])) $db->paginate(5);
-    echo json_encode(["columns" => $db->columns(), "copies" => count(array_filter(get_included_files(), fn($f) => preg_match("/scheme\.\d+-\d+\.php$/", $f))), "session" => session_id()]);');
+    echo json_encode(["columns" => $db->columns(), "copies" => count(array_filter(get_included_files(), fn($f) => preg_match("#/_schemes/[0-9a-f]{32}\.php$#", str_replace("\\\\", "/", $f)))), "session" => session_id()]);');
 
 $port = random_int(8700, 8799);
 $null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
@@ -87,6 +87,16 @@ test('a migration is seen at once, whatever opcache holds', function () use ($as
         truthy(in_array($column, $ask()['columns']), "$column is there");
         truthy(in_array($column, $ask()['columns']), "$column is there from the copy");
     }
+});
+
+test('the scheme is kept once, by content', function () use ($ask) {
+    $root = $GLOBALS['storage_path'] . '/db';
+    $name = (new DB(Test::db()))->dbname;
+    $hash = fn(string $db) => include glob("$root/$db/scheme.*.php")[0];
+    $ask();
+
+    same(true, is_file("$root/_schemes/" . $hash($name) . '.php'), 'the scheme is in the shared directory');
+    truthy(filesize(glob("$root/$name/scheme.*.php")[0]) < 100, 'and only its hash beside the JSON');
 });
 
 test('paginate() opens no session for a visitor without one', function () use ($ask) {

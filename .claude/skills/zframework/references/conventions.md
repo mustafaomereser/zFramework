@@ -19,7 +19,7 @@ findings.
 | `checkSSL()` domain in AutoSSL | The domain does not come from outside; the SSRF risk is accepted. |
 | Validator `Unique`/`Exists` instantiation | `equivalent` is supplied by the developer. |
 | PHPUnit | None, and none planned - the framework ships its own harness (`php terminal tests`, plain-PHP files in `tests/`). |
-| `scheme.json` | Deleted by the Kernel after migrations — that is normal. The `scheme.*.php` beside it is its opcache copy. |
+| `scheme.json` | Deleted by the Kernel after migrations — that is normal. The `scheme.*.php` beside it points at its opcache copy in `storage/db/_schemes/`, shared by tenants with the same tables. |
 
 ## Known traps
 

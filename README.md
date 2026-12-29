@@ -1066,6 +1066,10 @@ later one on that connection throws too, and `commit()` refuses: the first half 
 already gone, and half a transaction must not be kept. `rollback()` closes it and the
 connection opens again. The `try/catch` above is all it takes.
 
+A connection key that was pointed at another database meanwhile (a cron walking its
+tenants) is not followed: an instance kept from the previous one gets the error, not the
+next tenant's data.
+
 ---
 
 
@@ -3293,10 +3297,13 @@ flowchart TB
 ### The table scheme, and APCu
 
 A web request reads the table scheme through a PHP copy of
-`storage/db/<db>/scheme.json` (`scheme.<mtime>-<size>.php`, written next to it), so it
-comes out of opcache instead of being JSON-decoded every time. The name changes with
-the scheme, which is why a migration is seen at once even with
-`opcache.validate_timestamps=0`. Nothing to configure.
+`storage/db/<db>/scheme.json`, so it comes out of opcache instead of being JSON-decoded
+every time. The copy is found through `scheme.<mtime>-<size>.php` next to the JSON, whose
+name changes with the scheme: a migration is seen at once even with
+`opcache.validate_timestamps=0`. The scheme itself is in `storage/db/_schemes/`, one file
+per distinct scheme, so a hundred tenants with the same tables take one copy of opcache
+memory (about 350 KB for 100 tables). Should opcache be full, the JSON is read as before.
+Nothing to configure.
 
 Without opcache the `apcu` extension holds the scheme in shared memory instead, and
 without either the file is read. APCu is still worth installing: it backs

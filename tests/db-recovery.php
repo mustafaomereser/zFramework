@@ -90,6 +90,37 @@ test('a transaction can begin on a connection that idled out', function () use (
     same(['kept'], $rows());
 });
 
+test('an instance kept from another tenant does not follow the key to the next one', function () use ($db, $kill, $rows, $throws, $table, $other, $dsn) {
+    $scratch = 'zf_test_other_tenant';
+    $other->exec("DROP DATABASE IF EXISTS $scratch");
+    $other->exec("CREATE DATABASE $scratch");
+    $other->exec("CREATE TABLE $scratch.$table (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(20))");
+
+    $key  = Test::db();
+    $kept = $db();
+    try {
+        $id = (int) $kept->connection()->query('SELECT CONNECTION_ID()')->fetchColumn();
+        unset($GLOBALS['databases']['connected'][$key], $GLOBALS['databases']['builders'][$key], $GLOBALS['databases']['dsn'][$key]);
+        $GLOBALS['databases']['connections'][$key] = [preg_replace('/dbname=[^;]*/', "dbname=$scratch", $dsn[0])] + $dsn;
+        $next = $db();
+        $other->exec("KILL $id");
+        usleep(200_000);
+
+        contains('Create a new one', $throws(fn() => $kept->insert(['name' => 'first tenant']))?->getMessage() ?? '');
+        truthy($throws(fn() => $kept->table($table)->insert(['name' => 'first tenant'])), 'and keeps failing');
+        truthy($throws(fn() => $kept->beginTransaction()), 'in a transaction too');
+        same(0, (int) $other->query("SELECT COUNT(*) FROM $scratch.$table")->fetchColumn(), 'nothing reached the next tenant');
+        $next->insert(['name' => 'second tenant']);
+        same(1, (int) $other->query("SELECT COUNT(*) FROM $scratch.$table")->fetchColumn(), 'which works as before');
+    } finally {
+        (new DB($key))->forgetScheme();
+        $other->exec("DROP DATABASE IF EXISTS $scratch");
+        unset($GLOBALS['databases']['connected'][$key], $GLOBALS['databases']['builders'][$key], $GLOBALS['databases']['dsn'][$key]);
+        $GLOBALS['databases']['connections'][$key] = $dsn;
+    }
+    same([], $rows());
+});
+
 test('an instance left on the dead connection joins the new one, and its transaction', function () use ($db, $kill, $rows, $table) {
     $one = $db();
     $two = $db();
