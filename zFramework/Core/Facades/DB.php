@@ -60,6 +60,13 @@ class DB
     private const QUERY_LOG_LIMIT = 500;
 
     /**
+     * Connections that dropped inside a transaction, until rollback() or a new
+     * beginTransaction(). Nothing may be written through them before that: the server has
+     * already undone the first half.
+     */
+    private static array $lostTransactions = [];
+
+    /**
      * Clear what belongs to a single request. Called between requests by a
      * long-running worker; under FPM the process ends instead.
      *
@@ -76,6 +83,7 @@ class DB
     {
         self::$schemeChecked = [];
         self::$queryLog      = [];
+        self::$lostTransactions = [];
 
         foreach ($GLOBALS['databases']['connections'] ?? [] as $connection) {
             if (!($connection instanceof \PDO)) continue;
@@ -209,8 +217,16 @@ class DB
         $data = count($data) ? $data : $this->buildQuery['data'] ?? [];
         $queryTime = microtime(true);
 
+        if (isset(self::$lostTransactions[$this->db])) throw new \RuntimeException("DB: the connection `{$this->db}` was lost inside a transaction and the server rolled it back. Call rollback() and start over.");
+
+        $connection = $this->connection();
+
+        # A handle another instance has already replaced carries no transaction of
+        # its own, whatever it still answers.
+        $inTransaction = $connection instanceof \PDO && $connection === $GLOBALS['databases']['connections'][$this->db] && $connection->inTransaction();
+
         try {
-            $e = $this->connection()->prepare($sql);
+            $e = $connection->prepare($sql);
             $e->execute($data);
         } catch (\PDOException $exception) {
             # Under FPM a dropped connection is somebody else's problem: the next
@@ -218,9 +234,16 @@ class DB
             # for hours, and MySQL closes it after wait_timeout - so the first query
             # after an idle spell fails with "server has gone away". Reconnect and
             # run it once more; anything else is a real error and is re-thrown.
-            if (!$this->connectionLost($exception)) {
+            #
+            # Never inside a transaction: the retry would run outside of it and be
+            # kept, while everything before it was rolled back.
+            $lost = $this->connectionLost($exception);
+            if ($lost && $inTransaction) self::$lostTransactions[$this->db] = true;
+
+            if (!$lost || $inTransaction || !$this->retryable($exception, $sql)) {
                 # The query that failed is the one the error page most needs to show.
                 $this->logQuery($sql, $data, $queryTime, $exception->getMessage());
+                if ($lost) $this->reconnect();
                 throw $exception;
             }
 
@@ -286,14 +309,31 @@ class DB
      */
     private function connectionLost(\PDOException $exception): bool
     {
-        # 2006 MySQL server has gone away, 2013 lost connection during query.
-        if (in_array((int) ($exception->errorInfo[1] ?? 0), [2006, 2013], true)) return true;
+        # 2006 MySQL server has gone away, 2013 lost connection during query,
+        # 4031 closed for inactivity (MySQL 8.0.24 and later).
+        if (in_array((int) ($exception->errorInfo[1] ?? 0), [2006, 2013, 4031], true)) return true;
 
         $message = strtolower($exception->getMessage());
         foreach (['server has gone away', 'lost connection', 'broken pipe', 'no connection to the server', 'connection was killed'] as $needle)
             if (strstr($message, $needle)) return true;
 
         return false;
+    }
+
+    /**
+     * May a query that met a dropped connection be sent again?
+     *
+     * Not a write that was already on its way (2013): the server may have run it
+     * before the answer was lost, and a second INSERT would be a second row.
+     *
+     * @param \PDOException $exception
+     * @param string        $sql
+     * @return bool
+     */
+    private function retryable(\PDOException $exception, string $sql): bool
+    {
+        if (in_array((int) ($exception->errorInfo[1] ?? 0), [2006, 4031], true)) return true;
+        return DbCollector::isSelect($sql) || str_contains(strtolower($exception->getMessage()), 'gone away');
     }
 
     /**
@@ -306,6 +346,14 @@ class DB
      */
     private function reconnect(): void
     {
+        # Another instance got here first: take its connection, and with it the
+        # transaction that may be open there.
+        $current = $GLOBALS['databases']['connections'][$this->db] ?? null;
+        if ($current instanceof \PDO && $this->connection !== null && $current !== $this->connection) {
+            $this->connection = null;
+            return;
+        }
+
         unset(
             $GLOBALS['databases']['connected'][$this->db],
             $GLOBALS['databases']['builders'][$this->db]
@@ -1558,7 +1606,17 @@ class DB
     public function beginTransaction(): self
     {
         $this->checkisInnoDB();
-        $this->connection()->beginTransaction();
+        unset(self::$lostTransactions[$this->db]);
+
+        # Nothing has been written yet, so a connection that idled out is simply
+        # replaced, as prepare() does.
+        try {
+            $this->connection()->beginTransaction();
+        } catch (\PDOException $exception) {
+            if (!$this->connectionLost($exception)) throw $exception;
+            $this->reconnect();
+            $this->connection()->beginTransaction();
+        }
         return $this;
     }
 
@@ -1568,7 +1626,18 @@ class DB
      */
     public function rollback(): self
     {
-        $this->connection()->rollBack();
+        # A lost connection was rolled back by the server.
+        if (isset(self::$lostTransactions[$this->db])) {
+            unset(self::$lostTransactions[$this->db]);
+            return $this;
+        }
+
+        try {
+            $this->connection()->rollBack();
+        } catch (\PDOException $exception) {
+            if (!$this->connectionLost($exception)) throw $exception;
+            $this->reconnect();
+        }
         return $this;
     }
 
@@ -1578,6 +1647,8 @@ class DB
      */
     public function commit(): self
     {
+        if (isset(self::$lostTransactions[$this->db])) throw new \RuntimeException("DB: nothing was committed, the connection `{$this->db}` was lost inside the transaction.");
+
         $this->connection()->commit();
         return $this;
     }

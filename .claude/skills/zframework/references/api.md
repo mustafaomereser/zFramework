@@ -147,6 +147,7 @@ table(string $table)     columns(): array        columnsLength(): array
 compareColumnsLength(array $data): array         forgetScheme()
 connection(): object|bool
 beginTransaction()  commit()  rollback()          // MySQL: requires InnoDB; other drivers: always allowed
+// Connection lost inside a transaction: every query and commit() throw until rollback(). Never retried there.
 ```
 
 ### Relations (`Traits\DB\RelationShips`)

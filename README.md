@@ -1061,6 +1061,11 @@ try {
 }
 ```
 
+If the server drops the connection in the middle, the query that notices throws, every
+later one on that connection throws too, and `commit()` refuses: the first half is
+already gone, and half a transaction must not be kept. `rollback()` closes it and the
+connection opens again. The `try/catch` above is all it takes.
+
 ---
 
 
@@ -2514,6 +2519,11 @@ back.
   framework.
 - **cPanel verifies the certificate** (`API::$verifySSL`, now public, defaults to `true`). A host
   answering with a self-signed one fails until you set it to `false`. `API::$port` is new (2083).
+- **A connection lost inside a transaction fails the transaction** (§2.7). The query used to be sent
+  again on a new connection, outside the transaction, and was kept while everything before it was
+  rolled back. Now nothing is written until `rollback()`, and `commit()` throws.
+- **A write is not repeated when its answer was lost** (MySQL 2013) - it may already have run. Reads,
+  and writes that never left (2006, 4031), are still sent again.
 - **`cPanel\Cron` works** - it called UAPI, which has no cron, and failed every time. It is API 2
   now: `edit()` takes the `linekey` from `list()`, `delete()` the line number (`count`).
 
@@ -3505,7 +3515,8 @@ SAPI), so a plain http request gets a 301 to the https url from the worker too.
 
 **Database connections live for hours.** MySQL closes an idle one after
 `wait_timeout`; the first query afterwards fails with "server has gone away".
-The framework reconnects and retries that query once. A real SQL error is not
+The framework reconnects and retries that query once - outside a transaction only
+(§2.7), and not a write whose answer was lost on the way. A real SQL error is not
 retried.
 
 ### Before switching
