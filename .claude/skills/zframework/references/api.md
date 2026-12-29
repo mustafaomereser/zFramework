@@ -619,6 +619,7 @@ php terminal release make [--name=x] [--date=Y-m-d] [--minify]
 php terminal run [--host=0.0.0.0] [--port=8080] [--opcache]
 php terminal run roadrunner serve|reset|workers|stop
 php terminal bench run                  # request cost measurement
+php terminal bench web --url=https://x  # opcache + FPM processes of the site itself
 php terminal state check                # reports statics that would leak in a worker
 php terminal help
 php terminal start                      # the banner; what runs with no command

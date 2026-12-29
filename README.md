@@ -2555,6 +2555,7 @@ back.
   `getallheaders()` exists there. The shipped middleware reads `$_SERVER['HTTP_AUTH_TOKEN']`.
 - **The table scheme is served from opcache** (§19), which matters from a few dozen tables up, and
   routes with parameters are indexed by their first segment. Nothing to do for either.
+- **New: `php terminal bench web --url=`** tells whether the site itself runs with opcache and enough processes.
 - **New: `search()` and the `fulltext` migration flag** (§2, §2.5) for search boxes on large tables.
 - **A new visitor's session is opened once per request**, not twice, and stays open until the end of it.
   Code that calls `session_start()` itself after using `Session` gets PHP's "already active" notice there;
@@ -3349,6 +3350,15 @@ middleware cannot be timed without being run — so whatever yours do, they do. 
 warns before it starts. Under the terminal there is no session, so anything
 behind `Auth::check()` is neither reached nor measured, and the figure comes back
 as a floor rather than the whole cost.
+
+```bash
+php terminal bench web --url=https://example.com
+```
+
+The terminal's php reads its own ini, so it cannot tell whether the *site* has opcache. This asks the
+site: opcache on or off and how full, `validate_timestamps`, and under FPM how many processes there are
+and how often they ran out. Without opcache a page was about four times slower here. It puts a file
+with an unguessable name in the document root, requests it once and removes it.
 
 Run it there rather than locally, because the numbers do not travel. `host=localhost`
 is a unix socket on Linux and a TCP connection on Windows, and those differ by an

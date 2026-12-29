@@ -658,6 +658,7 @@ php terminal db backup [--compress] [--separate]    # --separate: one file per t
 php terminal db restore [--db=x]                    # interactive
 php terminal release make [--name=x] [--date=Y-m-d] [--minify]   # zip of changed files since a date
 php terminal bench run                              # boot + request cost on this machine
+php terminal bench web --url=https://example.com    # is opcache on for the SITE, does FPM run out of processes
 ```
 
 `MySQLBackup` is usable directly: `(new MySQLBackup($db, $config))->backup()`.
