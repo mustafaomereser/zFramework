@@ -401,6 +401,56 @@ class DB
         unset($GLOBALS['DB'][$this->dbname], self::$schemeMtimes[$this->dbname], self::$schemeChecked[$this->dbname]);
         GlobalCache::remove($this->schemeCacheKey());
         @unlink($this->cache_dir . "/" . $this->dbname . "/scheme.json");
+        $this->dropCompiledSchemes();
+    }
+
+    /**
+     * Is there an opcache to serve the scheme from? Never on the command line: a
+     * copy written there could not be invalidated in the web server's opcache.
+     */
+    private static function opcached(): bool
+    {
+        return PHP_SAPI !== 'cli' && function_exists('opcache_invalidate') && ini_get('opcache.enable');
+    }
+
+    /**
+     * The scheme kept on disk. With opcache it is read through a PHP copy that
+     * stays in shared memory; decoding the JSON on every request grows with the
+     * number of tables.
+     *
+     * The copy is named after the JSON it came from, so a changed scheme is a new
+     * file and opcache.validate_timestamps=0 can not serve the old one.
+     *
+     * @param string $path
+     * @param int    $mtime
+     * @return array|false
+     */
+    private function readScheme(string $path, int $mtime): array|false
+    {
+        if (!$mtime) return false;
+
+        $compiled = self::opcached() ? substr($path, 0, -4) . $mtime . '-' . @filesize($path) . '.php' : null;
+        if ($compiled && is_file($compiled) && is_array($data = @include $compiled)) return $data;
+
+        $data = json_decode((string) @file_get_contents($path), true);
+        if (!$data) return false;
+
+        if ($compiled) {
+            $this->dropCompiledSchemes();
+            $temporary = $compiled . '.' . getmypid() . '.tmp';
+            if (@file_put_contents($temporary, "<?php\nreturn " . var_export($data, true) . ";") !== false && !@rename($temporary, $compiled)) @unlink($temporary);
+            @opcache_invalidate($compiled, true);
+        }
+
+        return $data;
+    }
+
+    private function dropCompiledSchemes(): void
+    {
+        foreach (glob($this->cache_dir . "/" . $this->dbname . "/scheme.*.php") ?: [] as $file) {
+            @unlink($file);
+            if (self::opcached()) @opcache_invalidate($file, true);
+        }
     }
 
     /**
@@ -409,7 +459,8 @@ class DB
      * Three layers, cheapest first:
      *   1. $GLOBALS['DB'] - within this request. table() calls tables() on every
      *      call, so without this the scheme was re-read from disk each time.
-     *   2. APCu (GlobalCache) - across requests, no disk read, no json_decode.
+     *   2. opcache, through a PHP copy of the file (readScheme()); without
+     *      opcache, APCu (GlobalCache). Neither decodes JSON.
      *   3. scheme.json on disk, and finally the server itself.
      *
      * The APCu entry carries the scheme file's mtime. Migrations delete that file
@@ -443,8 +494,8 @@ class DB
             return $GLOBALS['DB'][$this->dbname];
         }
 
-        $build = function () use ($path) {
-            $data = json_decode(@file_get_contents($path), true) ?? false;
+        $build = function () use ($path, $mtime) {
+            $data = $this->readScheme($path, $mtime);
             if (!$data) {
                 $this->requireBuilder();
                 $data = $this->builder->setParent($this)->tables();
@@ -454,12 +505,16 @@ class DB
             return ['mtime' => @filemtime($path) ?: 0, 'data' => $data];
         };
 
-        $key   = $this->schemeCacheKey();
-        $entry = GlobalCache::cache($key, $build);
-
-        if (($entry['mtime'] ?? -1) !== $mtime) {
-            GlobalCache::remove($key);
+        # opcache hands the array over as it is; APCu would copy it out each time.
+        if (self::opcached()) $entry = $build();
+        else {
+            $key   = $this->schemeCacheKey();
             $entry = GlobalCache::cache($key, $build);
+
+            if (($entry['mtime'] ?? -1) !== $mtime) {
+                GlobalCache::remove($key);
+                $entry = GlobalCache::cache($key, $build);
+            }
         }
 
         self::$schemeMtimes[$this->dbname]  = $entry['mtime'] ?? 0;
@@ -1280,10 +1335,12 @@ class DB
      */
     public function paginate(int $per_page = 20, string $page_id = 'page', null|string $cache_id = null): array
     {
-        if (!$cache_id) Session::callback(function () {
-            unset($_SESSION[$this->db][$this->dbname]['paginate']['cache']);
-        });
-        else {
+        if (!$cache_id) {
+            # Nothing to forget for a visitor without a session, and asking would open one.
+            if (Session::exists()) Session::callback(function () {
+                unset($_SESSION[$this->db][$this->dbname]['paginate']['cache']);
+            });
+        } else {
             $cache = Session::callback(fn() => $_SESSION[$this->db][$this->dbname]['paginate']['cache'][$cache_id] ?? false);
             if ($cache) $row_count = $cache;
         }

@@ -232,9 +232,9 @@ return [
     /**
      * Local cache.
      *
-     * apcu  Keep the table scheme in shared memory instead of reading and
-     *       decoding storage/db/<db>/scheme.json on every connection. Needs
-     *       ext-apcu; without it everything still works from disk.
+     * apcu  Back GlobalCache with shared memory. Without opcache it also holds
+     *       the table scheme, instead of decoding storage/db/<db>/scheme.json
+     *       on every request. Needs ext-apcu; everything works without it.
      *
      *       Turn off if the working set outgrows apc.shm_size - constant
      *       eviction costs more than the cache saves.

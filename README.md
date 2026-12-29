@@ -2528,6 +2528,10 @@ back.
   each other. The same key written twice: the last one wins, as before.
 - **Two models on one table keep their own relations**, and `closureMode(false)` reaches the rows
   `with()` brings.
+- **`paginate()` opens no session** for a visitor who has none; it used to leave a session file and
+  a cookie behind on every anonymous listing.
+- **The table scheme is served from opcache** (§19), which matters from a few dozen tables up, and
+  routes with parameters are indexed by their first segment. Nothing to do for either.
 - **`cPanel\Cron` works** - it called UAPI, which has no cron, and failed every time. It is API 2
   now: `edit()` takes the `linekey` from `list()`, `delete()` the line number (`count`).
 
@@ -3281,12 +3285,17 @@ flowchart TB
     Build --> Boot --> Request
 ```
 
-### APCu (recommended)
+### The table scheme, and APCu
 
-With the `apcu` extension installed, the table scheme is held in shared memory
-instead of being read and JSON-decoded from `storage/db/<db>/scheme.json` on
-every connection. It also backs [`GlobalCache`](#8-cache). Without it everything
-still works — the disk path is simply used instead.
+A web request reads the table scheme through a PHP copy of
+`storage/db/<db>/scheme.json` (`scheme.<mtime>-<size>.php`, written next to it), so it
+comes out of opcache instead of being JSON-decoded every time. The name changes with
+the scheme, which is why a migration is seen at once even with
+`opcache.validate_timestamps=0`. Nothing to configure.
+
+Without opcache the `apcu` extension holds the scheme in shared memory instead, and
+without either the file is read. APCu is still worth installing: it backs
+[`GlobalCache`](#8-cache).
 
 ### Measuring, on the machine that serves
 

@@ -72,8 +72,8 @@ commit it, never hand-write it.
     'page-cache' => true,    // the server-side page store; a kill switch, not an opt-in
 ],
 'cache' => [
-    'apcu' => true,          // keep the table schema in shared memory instead of re-reading
-                             // zFramework/storage/db/<db>/scheme.json per connection
+    'apcu' => true,          // GlobalCache's store. Also the table schema's, but only without
+                             // opcache: a web request reads that from a PHP copy of scheme.json
 ],
 'redis' => [
     'enabled'  => false,     // nothing else here is read while false
