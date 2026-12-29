@@ -273,7 +273,7 @@ class Posts
 
 Types: `primary int bigint smallint tinyint bool varchar:N char:N text longtext json uuid
 decimal float real date datetime time`.
-Flags: `required nullable unique[:index_name] index[:name] primary[:noincrement] default:VAL charset:X onupdate`
+Flags: `required nullable unique[:index_name] index[:name] fulltext[:name] primary[:noincrement] default:VAL charset:X onupdate`
 (`onupdate` takes no value — it appends ON UPDATE CURRENT_TIMESTAMP).
 Migrations are idempotent — they add and drop columns on an existing table.
 

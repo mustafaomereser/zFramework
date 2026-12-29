@@ -1083,6 +1083,55 @@ class DB
     }
 
     /**
+     * Rows holding every word of the term, through the columns' `fulltext` index.
+     *
+     * Words match from their beginning: `serv` finds `servis`, `rvis` does not -
+     * that is LIKE's job, and a full scan. The columns are the ones of one index,
+     * all of them. A blank term adds no condition.
+     *
+     * @param string|array $columns
+     * @param ?string $term What the visitor typed; operators in it mean nothing.
+     * @param string $prev
+     * @return self
+     */
+    public function search(string|array $columns, ?string $term, string $prev = "AND"): self
+    {
+        if (trim((string) $term) === '') return $this;
+
+        $words = preg_split('/[^\p{L}\p{N}_]+/u', (string) $term, -1, PREG_SPLIT_NO_EMPTY);
+        if (!$words) return $this->whereRawList('1 = 0', $prev);
+
+        $key = $this->hashedKey('search');
+        if ($this->driver === 'pgsql') {
+            $match = self::searchVector((array) $columns) . " @@ to_tsquery('simple', :$key)";
+            $value = implode(' & ', array_map(fn($word) => "$word:*", $words));
+        } else {
+            # InnoDB does not index these, nor words under three letters: requiring
+            # one that stands beside other words would hide the row it is in.
+            $skipped = ['about', 'are', 'com', 'for', 'from', 'how', 'that', 'the', 'this', 'und', 'was', 'what', 'when', 'where', 'who', 'will', 'with', 'www'];
+            $indexed = fn($word) => mb_strlen($word) > 2 && !in_array(mb_strtolower($word), $skipped, true);
+            $any     = (bool) array_filter($words, $indexed);
+            $match = 'MATCH (' . implode(', ', (array) $columns) . ") AGAINST (:$key IN BOOLEAN MODE)";
+            $value = implode(' ', array_map(fn($word) => ($any && !$indexed($word) ? '' : '+') . "$word*", $words));
+        }
+
+        return $this->whereRaw($match, [$key => $value], $prev);
+    }
+
+    /**
+     * What PostgreSQL searches in. The index and the query have to say it alike,
+     * so `db migrate` builds the index from this too.
+     *
+     * @param array $columns
+     * @return string
+     */
+    public static function searchVector(array $columns): string
+    {
+        $text = implode(" || ' ' || ", array_map(fn($column) => "coalesce($column, '')", $columns));
+        return "to_tsvector('simple', regexp_replace($text, '[^[:alnum:]_]+', ' ', 'g'))";
+    }
+
+    /**
      * Prepare where
      * @param array $data
      * @return array

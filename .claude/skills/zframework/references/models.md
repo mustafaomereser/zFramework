@@ -126,7 +126,8 @@ class Posts
 
 Types: `primary` `int` `bigint` `smallint` `tinyint` `bool` `varchar:N` `char:N` `text`
 `longtext` `json` `uuid` `decimal` `float` `real` `date` `datetime` `time`.
-Modifiers: `required` `nullable` `unique:<name>` `index:<name>` `default:<value>`.
+Modifiers: `required` `nullable` `unique:<name>` `index:<name>` `fulltext:<name>` `default:<value>`.
+`fulltext` is what `$model->search(['title', 'body'], $term)` needs: same name on all the columns searched together.
 
 `static $suggested_indexes = ['name' => ['status', 'created_at']];` is written by `/profiling/queries`, with the real column
 names. `db migrate` creates each as `idx_name` in exactly that order (`index:name` follows declared order); `timestamps`/`softDelete` columns work too.

@@ -423,6 +423,9 @@ $p->whereNotBetween('created_at', '2024-01-01', '2024-12-31')->get();
 $p->whereRaw('(id = :a OR id = :b)', ['a' => 1, 'b' => 2])->get();
 $p->whereRaw('YEAR(created_at) = :y', ['y' => 2024])->get();
 
+// Search box — needs `fulltext` on the columns in the migration (§2.5)
+$p->search(['title', 'body'], $_GET['q'] ?? '')->paginate(20);   // every word, in any column; blank: no condition
+
 // Grouped WHERE — array of conditions wrapped in parentheses
 $p->where([
     ['status', 'published'],
@@ -898,9 +901,16 @@ class Posts
 | `unique:group_name` | composite UNIQUE (groups columns with the same name) |
 | `index` | INDEX |
 | `index:group_name` | composite INDEX |
+| `fulltext` / `fulltext:group_name` | FULLTEXT index for `search()` (PostgreSQL: GIN over `to_tsvector`) |
 | `charset:utf8mb4_general_ci` | per-column CHARACTER SET + COLLATE |
 | `timestamps` | adds `created_at DATETIME` + `updated_at DATETIME` |
 | `softDelete` | adds `deleted_at DATETIME NULL` |
+
+**Searching:** `LIKE '%word%'` reads the whole table, twice under `paginate()`. `search($columns, $term)`
+uses the `fulltext` index instead; `$columns` are all the columns of one group, in any order. Words match
+from their beginning (`serv` finds `servis`, `rvis` does not), and what the visitor types is never an
+operator. On 10,000 rows a word found in one row took 0.2 ms instead of 5; a word found in *every* row
+took 17 ms instead of 2, so keep `LIKE` for small tables and for matching inside a word.
 
 **Suggested indexes:** `/profiling/queries` writes what it suggests beside `columns()`, by the real
 column names, so `timestamps` and `softDelete` columns can be indexed too:
@@ -2545,6 +2555,7 @@ back.
   `getallheaders()` exists there. The shipped middleware reads `$_SERVER['HTTP_AUTH_TOKEN']`.
 - **The table scheme is served from opcache** (§19), which matters from a few dozen tables up, and
   routes with parameters are indexed by their first segment. Nothing to do for either.
+- **New: `search()` and the `fulltext` migration flag** (§2, §2.5) for search boxes on large tables.
 - **A cached view's manifest is a PHP file**, kept by opcache; views are compiled once more after the
   update. `view.auto-check => false` also skips looking at the templates.
 - **`cPanel\Cron` works** - it called UAPI, which has no cron, and failed every time. It is API 2

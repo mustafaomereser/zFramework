@@ -615,6 +615,10 @@ class Db
                             $queue_index_list["idx_" . (isset($switch[1]) ? $switch[1] : $column)][] = $column;
                             break;
 
+                        case 'fulltext':
+                            $queue_index_list["fulltext_" . (isset($switch[1]) ? $switch[1] : $column)][] = $column;
+                            break;
+
                         # String: start
                         case 'text':
                             $data['type'] = " TEXT ";
@@ -840,7 +844,10 @@ class Db
 
             foreach ($queue_index_list as $index_key => $index_columns) try {
                 $q = self::pg() ? '"' : '`'; # identifier quote: backtick is MySQL-only
-                self::$db->prepare("CREATE " . (str_starts_with($index_key, 'unique_') ? 'UNIQUE' : '') . " INDEX $q" . substr($index_key, 0, 60) . "$q ON $q$table$q($q" . implode("$q, $q", $index_columns) . "$q);");
+                $fulltext = str_starts_with($index_key, 'fulltext_');
+                $kind     = str_starts_with($index_key, 'unique_') ? 'UNIQUE' : ($fulltext && !self::pg() ? 'FULLTEXT' : '');
+                $on       = $fulltext && self::pg() ? ' USING GIN (' . \zFramework\Core\Facades\DB::searchVector($index_columns) . ')' : "($q" . implode("$q, $q", $index_columns) . "$q)";
+                self::$db->prepare("CREATE $kind INDEX $q" . substr($index_key, 0, 60) . "$q ON $q$table$q$on;");
                 Terminal::text("[color=green]-> added index key `$index_key`[/color][color=dark-gray](" . implode(', ', $index_columns) . ")[/color]");
             } catch (\Throwable $e) {
                 Terminal::text('[color=red]ERR: ' . $e->getMessage() . '[/color]');

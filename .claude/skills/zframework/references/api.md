@@ -110,6 +110,8 @@ whereNotIn(string $column, array $in, string $prev = "AND")  // [] -> `1 = 1`, m
 whereBetween(string $column, $start, $stop, string $prev = 'AND')
 whereNotBetween(string $column, $start, $stop, string $prev = 'AND')
 whereRaw(string $sql, array $data = [], string $prev = "AND")     // named bindings
+search(string|array $columns, ?string $term, string $prev = "AND")   // needs `fulltext:<name>` on exactly these columns; every word,
+                                                                  // from its beginning; blank = no condition. LIKE for inside a word
 join(string $type, string $model, string $on = "")                // INNER/LEFT/RIGHT/FULL OUTER
 orderBy(array $data)     // ['created_at' => 'DESC']
 groupBy(array $data)
