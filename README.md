@@ -2524,6 +2524,8 @@ back.
   rolled back. Now nothing is written until `rollback()`, and `commit()` throws.
 - **A write is not repeated when its answer was lost** (MySQL 2013) - it may already have run. Reads,
   and writes that never left (2006, 4031), are still sent again.
+- **Session writes only the keys a request changed**, so two requests of one visitor no longer undo
+  each other. The same key written twice: the last one wins, as before.
 - **Two models on one table keep their own relations**, and `closureMode(false)` reaches the rows
   `with()` brings.
 - **`cPanel\Cron` works** - it called UAPI, which has no cron, and failed every time. It is API 2

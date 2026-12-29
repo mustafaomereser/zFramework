@@ -255,6 +255,8 @@ Auth::forgetCache(string|int|null $id = null)
 Session::set(string $key, mixed $value): self
 Session::get(string $key): mixed        Session::delete(string $key): self
 Session::flush()                        Session::callback(\Closure $cb): mixed
+Session::exists(): bool                 // has this visitor a session? opens none
+// flush() writes only the keys this request changed; the same key from two requests: last one wins
 Session::regenerate(): void             // new id, same contents, old record deleted (Auth calls it on sign-in/out)
 // CLI outside a worker (terminal, schedule, cron, queue): memory only for the process -
 // no session_start(), no "headers already sent" warning, nothing persisted.

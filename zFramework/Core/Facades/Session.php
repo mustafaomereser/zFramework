@@ -8,6 +8,11 @@ class Session
     private static bool $dirty   = false;
 
     /**
+     * Keys this request set or deleted: the only ones flush() writes.
+     */
+    private static array $changed = [];
+
+    /**
      * Whether the shutdown flush is already registered. PHP keeps every
      * registration, and load() runs once per request: under a worker that was
      * one retained callback per request, ~115 bytes each, for the life of the
@@ -89,9 +94,32 @@ class Session
         }
 
         if (session_status() === PHP_SESSION_NONE) session_start();
-        $_SESSION    = self::$cache;
+        self::merge();
         self::$dirty = false;
         session_write_close();
+    }
+
+    /**
+     * Put this request's changes on top of the session as it is now.
+     *
+     * The lock is released right after reading, so another request of the same
+     * visitor may have written in between. Writing the whole copy back would undo
+     * that; only the keys changed here are written. Same key twice: the last wins.
+     *
+     * @return void
+     */
+    private static function merge(): void
+    {
+        foreach (self::$changed as $key => $true) {
+            if (array_key_exists($key, self::$cache)) $_SESSION[$key] = self::$cache[$key];
+            else unset($_SESSION[$key]);
+        }
+
+        # An object may have been changed in place, without a set().
+        foreach (self::$cache as $key => $value) if (is_object($value)) $_SESSION[$key] = $value;
+
+        self::$cache   = $_SESSION;
+        self::$changed = [];
     }
 
     /**
@@ -123,7 +151,7 @@ class Session
         }
 
         # What this request has changed so far goes along to the new id.
-        $_SESSION = self::$cache;
+        self::merge();
         session_regenerate_id(true);
         session_write_close();
         self::$dirty = false;
@@ -142,8 +170,19 @@ class Session
     {
         self::flush();
 
-        self::$cache = null;
-        self::$dirty = false;
+        self::$cache   = null;
+        self::$changed = [];
+        self::$dirty   = false;
+    }
+
+    /**
+     * Does this visitor have a session? Answered without opening one.
+     *
+     * @return bool
+     */
+    public static function exists(): bool
+    {
+        return self::$cache !== null || session_status() !== PHP_SESSION_NONE || isset($_COOKIE[session_name()]);
     }
 
     /**
@@ -163,6 +202,9 @@ class Session
         # the session - forced a session_start() and a write at shutdown, handing
         # an anonymous visitor a session file and a cookie for looking.
         if ($_SESSION !== self::$cache) {
+            foreach ($_SESSION + self::$cache as $key => $value)
+                if (!array_key_exists($key, $_SESSION) || !array_key_exists($key, self::$cache) || $_SESSION[$key] !== self::$cache[$key]) self::$changed[$key] = true;
+
             self::$cache = $_SESSION;
             self::$dirty = true;
         }
@@ -179,8 +221,9 @@ class Session
     public static function set(string $key, mixed $value): self
     {
         self::load();
-        self::$cache[$key] = $value;
-        self::$dirty       = true;
+        self::$cache[$key]   = $value;
+        self::$changed[$key] = true;
+        self::$dirty         = true;
         return new self();
     }
 
@@ -213,7 +256,7 @@ class Session
         #
         # The status check covers a session opened by something other than
         # load(), where $cache is null but the data is real.
-        if (self::$cache === null && session_status() === PHP_SESSION_NONE && !isset($_COOKIE[session_name()])) return new self();
+        if (!self::exists()) return new self();
 
         self::load();
 
@@ -226,7 +269,8 @@ class Session
         if (!array_key_exists($key, self::$cache)) return new self();
 
         unset(self::$cache[$key]);
-        self::$dirty = true;
+        self::$changed[$key] = true;
+        self::$dirty         = true;
         return new self();
     }
 }
