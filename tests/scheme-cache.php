@@ -74,8 +74,9 @@ if ($answer === '') {
 }
 
 test('a request reads the scheme from its PHP copy', function () use ($ask) {
-    $ask();
-    same(['columns' => ['id', 'first'], 'copies' => 1, 'session' => ''], $ask());
+    # Another test file running beside this one may drop the scheme in between.
+    for ($i = 0; $i < 10 && ($answer = $ask())['copies'] !== 1; $i++) usleep(50_000);
+    same(['columns' => ['id', 'first'], 'copies' => 1, 'session' => ''], $answer);
 });
 
 test('a migration is seen at once, whatever opcache holds', function () use ($ask, $pdo, $table, $db) {
