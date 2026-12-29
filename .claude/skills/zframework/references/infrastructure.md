@@ -615,6 +615,8 @@ instead of `fastcgi_pass`.
 - **`header()` and `setcookie()` do nothing under CLI**, which is what a worker runs as. Use
   `Response::header()` and `Cookie::set()` — the worker attaches them to the response. A direct
   `header()` call works under FPM and silently disappears here.
+- **Uploads**: `$_FILES` has PHP's shape (`File::fromPsr()`) and `File::upload()` works;
+  `move_uploaded_file()` called directly refuses everything. `getallheaders()` is defined.
 - **Routes are registered at boot** — `route/web.php`, `route/api.php` and the modules',
   once. `route/dynamic/` is the exception and is re-read on every request in a worker too:
   `handle()` restores the booted table and includes it on top (`Run::serveRequest()`), so those

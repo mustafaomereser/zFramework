@@ -150,11 +150,55 @@ class File
             if ($error) continue;
 
             $uploadName = self::checkIsExist("$path/" . basename($name));
-            if (move_uploaded_file($file['tmp_name'][$key], $uploadName)) $files[$key] = self::removePublic($uploadName);
+            if (self::moveUploaded($file['tmp_name'][$key], $uploadName)) $files[$key] = self::removePublic($uploadName);
         }
 
         if (!count($files)) return false;
         return $single ? end($files) : array_values($files);
+    }
+
+    /**
+     * move_uploaded_file(), also under a worker: that one refuses everything there,
+     * PHP did not receive the file itself. What the worker listed in $_FILES is
+     * accepted instead.
+     */
+    private static function moveUploaded(string $from, string $to): bool
+    {
+        if (!defined('ZF_WORKER')) return move_uploaded_file($from, $to);
+
+        $uploaded = [];
+        $listed   = array_column($_FILES, 'tmp_name');
+        array_walk_recursive($listed, function ($path) use (&$uploaded) {
+            $uploaded[] = $path;
+        });
+        if ($from === '' || !in_array($from, $uploaded, true) || !@rename($from, $to)) return false;
+
+        @chmod($to, 0666 & ~umask()); # the temporary file is readable by its owner only
+        return true;
+    }
+
+    /**
+     * PSR-7 uploads in the shape of $_FILES, `name[]` and `name[key]` fields included.
+     * @param array $uploads getUploadedFiles()
+     * @return array
+     */
+    public static function fromPsr(array $uploads): array
+    {
+        $read = [
+            'name'      => fn($file) => basename(str_replace('\\', '/', (string) $file->getClientFilename())),
+            'full_path' => fn($file) => (string) $file->getClientFilename(),
+            'type'      => fn($file) => (string) $file->getClientMediaType(),
+            'tmp_name'  => fn($file) => $file->getError() === UPLOAD_ERR_OK ? (string) $file->getStream()->getMetadata('uri') : '',
+            'error'     => fn($file) => $file->getError(),
+            'size'      => fn($file) => (int) $file->getSize(),
+        ];
+        $walk = function ($node, $get) use (&$walk) {
+            return is_array($node) ? array_map(fn($child) => $walk($child, $get), $node) : $get($node);
+        };
+
+        $files = [];
+        foreach ($uploads as $field => $node) foreach ($read as $key => $get) $files[$field][$key] = $walk($node, $get);
+        return $files;
     }
 
     /**

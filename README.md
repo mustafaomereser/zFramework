@@ -2530,6 +2530,8 @@ back.
   `with()` brings.
 - **`paginate()` opens no session** for a visitor who has none; it used to leave a session file and
   a cookie behind on every anonymous listing.
+- **RoadRunner: `File::upload()` and the `API` middleware work.** `$_FILES` has PHP's own shape, and
+  `getallheaders()` exists there. The shipped middleware reads `$_SERVER['HTTP_AUTH_TOKEN']`.
 - **The table scheme is served from opcache** (§19), which matters from a few dozen tables up, and
   routes with parameters are indexed by their first segment. Nothing to do for either.
 - **`cPanel\Cron` works** - it called UAPI, which has no cron, and failed every time. It is API 2
@@ -3513,6 +3515,10 @@ FPM is unchanged. Avoid `die()`/`exit` in application code for the same reason.
 runs as. `Response::header()` and `Cookie::set()` collect them instead and the
 worker attaches them to the response. Calling PHP's `header()` directly works
 under FPM and silently disappears under RoadRunner.
+
+**Uploads and headers read as under FPM.** `$_FILES` is filled in PHP's own shape and
+`File::upload()` stores from it; `move_uploaded_file()` itself refuses everything under
+CLI, so do not call it directly. `getallheaders()` is defined for the worker.
 
 **Routes are registered at boot.** `route/web.php`, `route/api.php` and the module
 route files are read once, when the worker starts. `route/dynamic/` is the exception:

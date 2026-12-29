@@ -56,6 +56,17 @@ if (!class_exists(Worker::class)) {
     exit(1);
 }
 
+# The CLI SAPI has no getallheaders(), and application code written for FPM calls it.
+if (!function_exists('getallheaders')) {
+    function getallheaders(): array
+    {
+        $headers = [];
+        foreach ($_SERVER as $key => $value)
+            if (str_starts_with($key, 'HTTP_')) $headers[str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', substr($key, 5)))))] = $value;
+        return $headers;
+    }
+}
+
 include BASE_PATH . '/zFramework/bootstrap.php';
 
 # Boot once: modules, providers, view settings, the route table. Everything that
@@ -76,7 +87,7 @@ $populate = function (ServerRequestInterface $request): void {
     $uri = $request->getUri();
 
     $_GET   = $request->getQueryParams();
-    $_FILES = $request->getUploadedFiles();
+    $_FILES = zFramework\Core\Helpers\File::fromPsr($request->getUploadedFiles());
 
     # PHP url-decodes cookie names when it populates $_COOKIE itself; RoadRunner
     # hands them over raw. Without this a name containing an encoded character -
