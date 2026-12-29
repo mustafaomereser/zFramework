@@ -121,6 +121,62 @@ class ZfTestUuid extends Model
     }
 }
 
+// Two models on one table. "Models" in the name is what makes their methods relations.
+class ZfTestModelsItem extends Model
+{
+    public function __construct()
+    {
+        $this->db    = Test::db();
+        $this->table = Test::table('items');
+        parent::__construct();
+    }
+    public function owner($row)
+    {
+        return $this->belongsTo(ZfTestModelsUser::class, $row['user_id']);
+    }
+}
+
+class ZfTestModelsItemToo extends Model
+{
+    public function __construct()
+    {
+        $this->db    = Test::db();
+        $this->table = Test::table('items');
+        parent::__construct();
+    }
+    public function writer($row)
+    {
+        return $this->belongsTo(ZfTestModelsUser::class, $row['user_id']);
+    }
+}
+
+class ZfTestModelsUser extends Model
+{
+    public function __construct()
+    {
+        $this->db    = Test::db();
+        $this->table = Test::table('users');
+        parent::__construct();
+    }
+}
+
+test('two models on one table keep their own relations', function () {
+    $first  = (new ZfTestModelsItem)->where('id', 1)->first();
+    $second = (new ZfTestModelsItemToo)->where('id', 1)->first();
+
+    same('ali', $first['owner']()['name']);
+    falsy(isset($second['owner']), 'the other model\'s relation is not on the row');
+    same('ali', $second['writer']()['name']);
+});
+
+test('with() after closureMode(false) brings related rows without closures', function () {
+    $rows = (new ZfTestModelsItem)->closureMode(false)->with('owner')->whereIn('id', [1, 2, 4])->get();
+
+    same(['ali', 'ali', 'veli'], array_map(fn($row) => $row['owner']['name'], $rows));
+    foreach ($rows as $row) foreach ($row['owner'] as $key => $value) falsy($value instanceof Closure, "closure left under $key");
+    truthy((new ZfTestModelsItem)->with('owner')->where('id', 1)->first()['owner']['update'] instanceof Closure, 'and with them by default');
+});
+
 test('having on an expression binds cleanly', function () {
     same(1, count((new ZfTestItem)->select('user_id, COUNT(*) as c')->groupBy(['user_id'])->having('COUNT(*)', '>', 1)->get()));
 });

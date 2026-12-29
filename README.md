@@ -559,7 +559,7 @@ $post['delete']();
 
 There is no object syntax: `$post->title` reads a property off an array and gives
 you `null` with a warning. Use `closureMode(false)` for a query whose rows you only
-want to read — it skips binding the closures entirely.
+want to read — it skips binding the closures entirely, on the rows `with()` loads too.
 
 Watch out when serialising. `json_encode()` does not fail on the closures, it
 encodes each one as `{}`, so an API response would carry `"update":{}` alongside
@@ -2524,6 +2524,8 @@ back.
   rolled back. Now nothing is written until `rollback()`, and `commit()` throws.
 - **A write is not repeated when its answer was lost** (MySQL 2013) - it may already have run. Reads,
   and writes that never left (2006, 4031), are still sent again.
+- **Two models on one table keep their own relations**, and `closureMode(false)` reaches the rows
+  `with()` brings.
 - **`cPanel\Cron` works** - it called UAPI, which has no cron, and failed every time. It is API 2
   now: `edit()` takes the `linekey` from `list()`, `delete()` the line number (`count`).
 

@@ -568,11 +568,12 @@ class DB
      */
     private function closures(): self
     {
-        if (!$this->table || isset($GLOBALS['model-closures'][$this->db][$this->table])) return $this;
+        # Per class, not per table: two models may share one table.
+        if (isset($GLOBALS['model-closures'][static::class])) return $this;
 
         $closures = [];
         foreach ((new ReflectionClass($this))->getMethods() as $closure) if (strstr($closure->class, 'Models') && !in_array($closure->name, $this->not_closures)) $closures[] = $closure->name;
-        $GLOBALS['model-closures'][$this->db][$this->table] = $closures;
+        $GLOBALS['model-closures'][static::class] = $closures;
         return $this;
     }
 
@@ -594,7 +595,7 @@ class DB
     {
         $primary_key = $this->getPrimary();
         foreach ($rows as $key => $row) {
-            foreach ($GLOBALS['model-closures'][$this->db][$this->table] as $closure) $rows[$key][$closure] = fn(...$args) => $this->{$closure}(...array_merge($args, [$row]));
+            foreach ($GLOBALS['model-closures'][static::class] as $closure) $rows[$key][$closure] = fn(...$args) => $this->{$closure}(...array_merge($args, [$row]));
 
             if (isset($row[$primary_key])) {
                 $rows[$key]['update'] = fn($sets) => $this->where($primary_key, $row[$primary_key])->update($sets);

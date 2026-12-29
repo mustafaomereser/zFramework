@@ -27,6 +27,11 @@ trait RelationShips
     private ?array $eagerProbe = null;
 
     /**
+     * Primary key per related model, for belongsTo() probes.
+     */
+    private array $eagerPrimaries = [];
+
+    /**
      * Queue relations to be eager loaded.
      *
      * Without this, reading $row['posts']() on every row of a list runs one
@@ -135,9 +140,11 @@ trait RelationShips
      */
     public function belongsTo(string $model, string|int|null $value, ?string $column = null): ?array
     {
+        # Asked once per model while probing, not once per row.
+        if ($this->eagerProbe !== null) $this->eagerCapture($model, $column ?: ($this->eagerPrimaries[$model] ??= (new $model)->getPrimary()), $value, false);
+
         $instance = new $model;
         if (!$column) $column = $instance->getPrimary();
-        if ($this->eagerProbe !== null) $this->eagerCapture($model, $column, $value, false);
         # A nullable foreign key with nothing in it has no parent - not a TypeError.
         if ($value === null) return null;
         return $instance->where($column, $value)->first();
@@ -534,6 +541,9 @@ trait RelationShips
                     if (method_exists($instance, 'columns')) $instance->select(implode(', ', array_merge($instance->columns(), [$group['column']])));
                     else $instance->guard = array_values(array_diff($instance->guard, [$group['column']])); # a MongoModel projects its guard
                 }
+
+                # Rows asked for without closures carry related rows without them.
+                if (!$this->setClosures && method_exists($instance, 'closureMode')) $instance->closureMode(false);
 
                 if ($wanted) foreach ($instance->whereIn($group['column'], $wanted)->get() as $row)
                     $related[(string) $row[$group['column']]][] = $row;
