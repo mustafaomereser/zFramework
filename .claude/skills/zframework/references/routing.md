@@ -22,9 +22,8 @@ also works (resolved via `findFile()` through `App/Controllers/`).
 cache, so its file stays live: the table is cached with a `['live' => file, 'at' => 'line/n']`
 note in the closure's place, and at boot that file alone is re-included (after providers and
 modules, as on an uncached boot) and the closure put back (`Route::revive()`). Order and keys
-survive. It costs that file's parse per request -
-the shipped Hookshot module's five closures are ~0.16 ms because its file calls `glob()` -
-and `route cache` names the live files so you can see what is still being paid for.
+survive. It costs that file's parse per request, more when the file works to define its routes
+(a `glob()`, a loop), and `route cache` names the live files so you can see what is still being paid for.
 
 `->name()` must follow the definition directly; it pops the last registered route and re-keys
 it. Route names are array keys, which is why two routes cannot share one.

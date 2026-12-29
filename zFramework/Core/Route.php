@@ -241,7 +241,8 @@ class Route
     public static function useCompiled(array $routes, ?array $index = null): void
     {
         self::$routes = $routes;
-        self::$index  = is_array($index) ? $index : null;
+        # An index written before routes were grouped is built again.
+        self::$index  = isset($index['grouped']) ? $index : null;
     }
 
     /**
@@ -559,7 +560,9 @@ class Route
      *
      * Static routes go into a hash keyed by method and path, so resolving one is
      * a single lookup instead of a scan. Routes carrying {parameters} cannot be
-     * hashed and stay in a list, in definition order.
+     * hashed; they are grouped by their first segment, so a request is compared
+     * only with those that can start like it. '{}' holds the ones that begin
+     * with a parameter. Definition order is kept through the position.
      *
      * @return array
      */
@@ -567,11 +570,14 @@ class Route
     {
         if (self::$index !== null) return self::$index;
 
-        $index    = ['static' => [], 'dynamic' => []];
+        $index    = ['static' => [], 'grouped' => []];
         $position = 0;
 
         foreach (self::$routes as $key => $route) {
-            if ($route['dynamic'] ?? false) $index['dynamic'][$position] = $key;
+            if ($route['dynamic'] ?? false) {
+                $first = $route['segments'][0] ?? '';
+                $index['grouped'][str_contains($first, '{') ? '{}' : $first][$position] = $key;
+            }
             else {
                 # First definition wins, matching the old "first match served" rule.
                 $path = implode('/', $route['segments'] ?? []);
@@ -689,7 +695,12 @@ class Route
 
         # A parameterised route defined before the static hit still wins, because
         # the old behaviour served whichever route was declared first.
-        foreach ($index['dynamic'] as $position => $key) {
+        $own        = $index['grouped'][$URI[0] ?? ''] ?? [];
+        $any        = $index['grouped']['{}'] ?? [];
+        $candidates = $own + $any;
+        if ($own && $any) ksort($candidates);
+
+        foreach ($candidates as $position => $key) {
             if ($static !== null && $position > $static['position']) break;
 
             $route = self::$routes[$key];
