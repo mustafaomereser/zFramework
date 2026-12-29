@@ -23,6 +23,12 @@ if ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'mysql') {
     return;
 }
 
+# --prune asks through readline(), and drops nothing where there is none.
+if (!function_exists('readline')) {
+    test('readline', fn() => skip('this PHP has no readline extension'));
+    return;
+}
+
 $scratch = 'zf_test_prune_db';
 $folder  = 'zftestprune';
 $dir     = BASE_PATH . "/database/migrations/$folder";

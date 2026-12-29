@@ -45,6 +45,11 @@ while (true) {
 
     $head = '';
     while (!str_contains($head, "\r\n\r\n") && ($line = fgets($c)) !== false) $head .= $line;
+    # A refused certificate may still open the connection and send nothing.
+    if ($head === '') {
+        fclose($c);
+        continue;
+    }
     $body = preg_match('/^content-length:\s*(\d+)/mi', $head, $m) && $m[1] > 0 ? stream_get_contents($c, (int) $m[1]) : '';
     $target = explode(' ', strtok($head, "\r\n"))[1] ?? '';
     parse_str($body, $post);
