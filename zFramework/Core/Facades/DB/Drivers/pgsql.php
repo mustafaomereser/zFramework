@@ -124,6 +124,34 @@ class pgsql extends mysql
     }
 
     /**
+     * MySQL compares a number or a date with LIKE as text; here there is no such
+     * operator. Text columns are left as they are, an index on them may serve ILIKE.
+     */
+    protected function column(string $column, string $operator): string
+    {
+        if (!in_array(strtoupper(trim($operator)), ['LIKE', 'NOT LIKE'], true)) return $column;
+
+        $name = substr((string) strrchr(".$column", '.'), 1);
+        foreach ($GLOBALS['DB'][$this->parent->dbname]['TABLE_COLUMNS'][$this->parent->table]['columns'] ?? [] as $info)
+            if ($info['COLUMN_NAME'] === $name && !str_contains($info['COLUMN_TYPE'], 'char') && $info['COLUMN_TYPE'] !== 'text') return "CAST($column AS TEXT)";
+
+        return $column;
+    }
+
+    /**
+     * An identity does not notice a key written by hand: the next INSERT without one
+     * would be given the same number. Moved forward only, never back.
+     */
+    public function keyInserted(string $column, mixed $value): void
+    {
+        if (!is_int($value) && !ctype_digit((string) $value)) return;
+
+        $this->parent->connection()->prepare(
+            "SELECT setval(s.name::regclass, :moved) FROM (SELECT pg_get_serial_sequence(:t, :c) AS name) s WHERE CASE WHEN s.name IS NOT NULL AND has_sequence_privilege(s.name, 'UPDATE') THEN :reached > COALESCE(pg_sequence_last_value(s.name::regclass), 0) ELSE false END"
+        )->execute(['moved' => $value, 'reached' => $value, 't' => $this->parent->table, 'c' => $column]);
+    }
+
+    /**
      * INSERT carries its answer back: RETURNING * hands DB::insert() the full
      * row on the same round-trip, where MySQL needs lastInsertId() plus a
      * SELECT - and it works for any key, serial or not.
@@ -133,8 +161,32 @@ class pgsql extends mysql
      */
     public function build(string $type): string
     {
+        if (in_array($type, ['update', 'delete'], true)) return $this->buildWrite($type);
+
         $sql = parent::build($type);
         if ($type === 'insert') $sql .= ' RETURNING *';
         return $sql;
+    }
+
+    /**
+     * UPDATE and DELETE take neither ORDER BY nor LIMIT here. An order alone changes
+     * nothing; with a limit the rows are picked by a SELECT inside.
+     *
+     * @param string $type
+     * @return string
+     */
+    private function buildWrite(string $type): string
+    {
+        $limit = $this->getLimit();
+        $order = $this->getOrderBy();
+
+        $this->parent->buildQuery['limit'] = $this->parent->buildQuery['orderBy'] = [];
+        $sql = parent::build($type);
+        if (!$limit) return $sql;
+
+        $table = $this->parent->table;
+        $head  = $type === 'delete' ? "DELETE FROM $table " : "UPDATE $table " . $this->parent->buildQuery['sets'];
+
+        return "$head WHERE ctid IN (SELECT ctid FROM $table " . substr($sql, strlen($head)) . "$order$limit)";
     }
 }

@@ -182,6 +182,12 @@ Migrations run on MySQL and PostgreSQL alike (the connection's driver decides th
 on pgsql, `json`->JSONB, `datetime`->TIMESTAMP, `tinyint`/`bool`->SMALLINT, `primary`->IDENTITY,
 `onupdate`-> a BEFORE UPDATE trigger; `charset:` and `$storageEngine` are ignored; `db backup`
 and `db restore` are MySQL-only (pg_dump/psql). A `default:(EXPR)` is verbatim - write it in the target's SQL.
+Index names there are `<table>_unique_email`, `<table>_idx_name` (per schema, not per table). Not translated:
+`''` or `find('abc')` on a number column is an error (cast or `type:int`), `having()` knows no `select()` alias
+(`having('COUNT(*)', '>', 2)`), and a failed statement in a transaction fails the rest until `rollback()`.
+
+A new table is one `CREATE TABLE` with its indexes; only when that is refused does it go column by column,
+to name the one at fault.
 
 `$charset` (MySQL): ADD/MODIFY of a text column writes `charset:` or `$charset`; with neither it keeps the
 column's current collation (never the table default). A table that differs is only reported until

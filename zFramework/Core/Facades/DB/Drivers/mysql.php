@@ -162,7 +162,7 @@ class mysql
 
                 $response .= implode(" ", [
                     $prev,
-                    $query['key'],
+                    isset($query['raw']) ? $query['key'] : $this->column($query['key'], $query['operator']),
                     $this->operator($query['operator']),
                     (isset($query['raw']) ? $query['value'] . " " : ($query['value'] !== null ? ":$hashed_key " : null))
                 ]);
@@ -191,10 +191,31 @@ class mysql
     }
 
     /**
+     * The compared column in this dialect, see operator().
+     *
+     * @param string $column
+     * @param string $operator
+     * @return string
+     */
+    protected function column(string $column, string $operator): string
+    {
+        return $column;
+    }
+
+    /**
+     * After an INSERT that named its own key. MySQL's AUTO_INCREMENT has moved past it.
+     *
+     * @param string $column The primary key.
+     * @param mixed  $value  What the row was given.
+     * @return void
+     */
+    public function keyInserted(string $column, mixed $value): void {}
+
+    /**
      * Get order by list
      * @return string|null
      */
-    private function getOrderBy(): string|null
+    protected function getOrderBy(): string|null
     {
         $orderBy = $this->parent->buildQuery['orderBy'] ?? [];
         if (!count($orderBy)) return null;

@@ -340,7 +340,7 @@ class DB
         if (in_array((int) ($exception->errorInfo[1] ?? 0), [2006, 2013, 4031], true)) return true;
 
         $message = strtolower($exception->getMessage());
-        foreach (['server has gone away', 'lost connection', 'broken pipe', 'no connection to the server', 'connection was killed'] as $needle)
+        foreach (['server has gone away', 'lost connection', 'broken pipe', 'no connection to the server', 'connection was killed', 'terminating connection', 'server closed the connection', 'could not receive data from server', 'could not send data to server', 'ssl connection has been closed', 'ssl syscall error'] as $needle)
             if (strstr($message, $needle)) return true;
 
         return false;
@@ -359,7 +359,8 @@ class DB
     private function retryable(\PDOException $exception, string $sql): bool
     {
         if (in_array((int) ($exception->errorInfo[1] ?? 0), [2006, 4031], true)) return true;
-        return DbCollector::isSelect($sql) || str_contains(strtolower($exception->getMessage()), 'gone away');
+        # PostgreSQL says it is closing before it does, and what was running is undone.
+        return DbCollector::isSelect($sql) || preg_match('/gone away|terminating connection/i', $exception->getMessage());
     }
 
     /**
@@ -1546,6 +1547,8 @@ class DB
         $this->buildQuery['sets'] = " (" . implode(', ', array_keys($sets)) . ") VALUES (:" . implode(', :', $hashed_keys) . ") ";
         $statement = $this->run(__FUNCTION__);
         $insert    = $statement->rowCount();
+        if ($insert && ($key = $this->getPrimary()) && isset($sets[$key])) $this->builder->keyInserted($key, $sets[$key]);
+
         if (!$just_insert && $insert && $primary = $this->getPrimary()) {
             # A driver whose INSERT carries the row back (PostgreSQL's RETURNING *,
             # appended in its build()) answers here in the same round-trip. MySQL's
