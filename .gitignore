@@ -7,6 +7,7 @@ db-analyzes
 database/backups
 public_html/uploads
 zFramework/storage
+zFramework/build
 zFramework/vendor
 config/crypt.php
 .DS_Store

@@ -147,6 +147,7 @@ and invites "is this still true for 3.2?", which is never the right question her
 | A terminal command or its flags | `references/api.md` (Terminal section); `tests` commands also in `infrastructure.md` (Tests) |
 | The Mongo facade, MongoModel, Traits\Mongo relations | `references/api.md` (MongoDB block) and `references/models.md` (MongoDB models) |
 | A DB driver (pgsql/sqlsrv) or a migrate dialect difference | `references/models.md` (migrations) and `references/config.md` (connections) |
+| What `build` puts in one file, or a core file every request now loads | `Kernel/Modules/Build.php` `FILES`, `references/infrastructure.md` (Build) |
 | What `inspect` prints as `--json` | `references/infrastructure.md` (Inspect) |
 | The test harness: TestKit vocabulary, runner, `tests/` conventions | `references/infrastructure.md` (Tests) |
 | A config key, or a `connections.php` option | `references/config.md` |

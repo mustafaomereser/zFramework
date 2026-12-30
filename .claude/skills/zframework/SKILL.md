@@ -129,6 +129,7 @@ README.md       107 KB full reference; section numbers below
 | Page caching, HTTP cache headers | `Page::` | §3.1 |
 | Application log | `Log::` | §8.3 |
 | Last errors, waiting migrations, repeated queries, release check, table map | `php terminal inspect status\|error\|ready\|map` | §14.5 |
+| The files every request loads in one (optional, for production) | `php terminal build` — see `references/infrastructure.md` (Build) before suggesting it | §14.6 |
 | Rate limiting | `RateLimit::` + `Throttle` middleware | §6.1 |
 | Tests (no PHPUnit) | `tests/*.php` + `php terminal tests` | §14.4 |
 | MongoDB (collections, relations that cross into SQL, no joins) | `MongoModel` + `Mongo::` + `mongo` terminal | §2.9 |

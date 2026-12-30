@@ -687,6 +687,29 @@ way; read its lines or `--json` (`state`: ok, warn, fail).
 
 ---
 
+## Build
+
+`php terminal build [/url ...]` writes `zFramework/build/<version>.php`: the framework files every
+request loads, the modules' `info.php` and the provider list, in one. Optional; `build clear`
+removes it. It compares `/`, a missing page and the given urls with and without it, and removes it if
+one differs. `App/`, routes and config are not in it. The CLI, cron and workers do not use it.
+
+- With debug on a stale one is passed over. **With debug off nothing checks**: changing `zFramework/`,
+  a module's `info.php`, or the set of modules or providers then has no effect until it is taken again.
+  If a change there "does nothing", look for a build first.
+- `<build>.php:1234` in a PHP warning: `php terminal build where 1234`. Error reports translate it already.
+- Do not edit the build, and do not commit it.
+
+**Suggesting it.** When a piece of work is finished and the project is on its way to visitors,
+mention it once, in a sentence, even if no build was ever taken there. Do not press.
+
+- "Always take it": from then on take it yourself when the work is finished, as the last step.
+- "No": do not bring it up again in that project.
+- A build is there and you changed one of its sources: say it has to be taken again, or take it if
+  you were told to.
+
+---
+
 ## Error handling
 
 - `zFramework/modules/error_handlers/loader.php` defines a thin `errorHandler()`; nothing else

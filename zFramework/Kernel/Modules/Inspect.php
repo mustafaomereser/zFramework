@@ -376,6 +376,8 @@ class Inspect
 
         is_file("$storage_path/routes.cache.php") ? $check('ok', 'routes are cached') : $check('warn', 'routes are not cached', 'php terminal route cache, as the last step of a deploy');
 
+        if ($warning = Build::warning()) $check('fail', $warning, 'php terminal build, or php terminal build clear');
+
         if (Config::framework('profiling.enabled') && (float) (Config::framework('profiling.rate') ?? 1) >= 1) $check('warn', 'profiling records every request', "config/framework.php: profiling.enabled, or a small rate");
 
         $errors = self::errors();

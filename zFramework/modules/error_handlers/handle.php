@@ -98,7 +98,7 @@ function errorHandlerRender($data): string
     # One line to a stream a log collector can read. The HTML files above are
     # unbeatable while debugging one machine and useless across several.
     if ($stream = Report::setting('stream')) {
-        $summary = sprintf('[zFramework] %s: %s in %s:%s', get_class($thrown), $thrown->getMessage(), $thrown->getFile(), $thrown->getLine());
+        $summary = sprintf('[zFramework] %s: %s in %s:%s', get_class($thrown), $thrown->getMessage(), ...\zFramework\Core\Build::source($thrown->getFile(), $thrown->getLine()));
         match ($stream) {
             'syslog' => syslog(LOG_ERR, $summary),
             'stderr' => @file_put_contents('php://stderr', $summary . PHP_EOL),

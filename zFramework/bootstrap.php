@@ -105,9 +105,27 @@ $GLOBALS['databases'] = [
 if (!isset($cron_mode) && PHP_SAPI !== 'cli' && ($framework['force-https'] ?? $app_config['force-https'] ?? false) && (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === "off")) die(header('Location: https://' . ($_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'])));
 
 include(FRAMEWORK_PATH . '/vendor/autoload.php');
-include(FRAMEWORK_PATH . '/run.php');
 
 spl_autoload_register(function ($class) {
     zFramework\Run::includer(BASE_PATH . "/$class.php");
     if (method_exists($class, 'init')) $class::init();
 });
+
+// run.php, or the file `php terminal build` made of it and what every request loads
+// beside it. With debug on a build older than its sources is passed over; with debug
+// off nothing is compared. Never under the CLI: a command reads the files themselves,
+// and a worker loads them once anyway.
+(function (bool $debug) {
+    $build = FRAMEWORK_PATH . '/build/' . FRAMEWORK_VERSION . '.php';
+
+    if (PHP_SAPI !== 'cli' && is_file($build)) {
+        if ($debug) include(FRAMEWORK_PATH . '/Core/Build.php');
+        if (!$debug || zFramework\Core\Build::fresh()) try {
+            include($build);
+        } catch (\ParseError) {
+            // Cut short on its way here. Not one line of it ran.
+        }
+    }
+
+    if (!class_exists('zFramework\Run', false)) include(FRAMEWORK_PATH . '/run.php');
+})((bool) ($framework['debug'] ?? $app_config['debug'] ?? false));

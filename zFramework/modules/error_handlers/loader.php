@@ -77,6 +77,12 @@ register_shutdown_function(function () {
 
     unset($GLOBALS['error_handler_reserve']);
 
+    # A line of the build is of no use to whoever reads this.
+    if (str_contains($error['file'], 'build')) try {
+        [$error['file'], $error['line']] = \zFramework\Core\Build::source($error['file'], $error['line']);
+    } catch (\Throwable) {
+    }
+
     $summary = sprintf(
         '[zFramework] FATAL %s in %s:%s (%s)',
         $error['message'],

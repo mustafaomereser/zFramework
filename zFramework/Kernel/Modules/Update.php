@@ -130,6 +130,7 @@ class Update
         # which is how the first version of this died half way through, with
         # ConfigMerge gone and the core already swapped.
         class_exists(ConfigMerge::class);
+        class_exists(Build::class);
 
         global $storage_path;
         $work = "$storage_path/update";
@@ -218,10 +219,14 @@ class Update
         rrmdir($work . "/$root");
         @unlink($zip);
 
+        # Loaded before the core was replaced; see ConfigMerge above.
+        $built = Build::remove();
+
         # 8. compiled state was built against the old core
         rrmdir("$storage_path/views");
         @unlink("$storage_path/routes.cache.php");
         @file_put_contents("$storage_path/framework-version", $remote);
+        if ($built) Terminal::text('[color=yellow]The build of the old core was removed; `php terminal build` makes the new one.[/color]');
 
         Terminal::text('[color=green]Updated to ' . $remote . '.[/color]');
         Terminal::text('[color=dark-gray]`php terminal update --rollback` restores the backup.[/color]');
@@ -350,6 +355,7 @@ class Update
         # rsort() on strings put 3.9.0 above 3.10.0, restoring the wrong core.
         usort($backups, fn($a, $b) => strcmp(substr($b, -15), substr($a, -15)));
         $backup = $backups[0];
+        $built  = Build::remove();
 
         foreach (self::CORE as $item) {
             if (!file_exists("$backup/$item")) continue;
@@ -363,6 +369,7 @@ class Update
 
         rrmdir("$storage_path/views");
         @unlink("$storage_path/routes.cache.php");
+        if ($built) Terminal::text('[color=yellow]The build was removed; `php terminal build` makes a new one.[/color]');
 
         Terminal::text('[color=green]Restored ' . basename($backup) . '.[/color]');
     }

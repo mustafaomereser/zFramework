@@ -2,6 +2,7 @@
 
 namespace zFramework\modules\error_handlers;
 
+use zFramework\Core\Build;
 use zFramework\Core\Facades\Auth;
 use zFramework\Core\Facades\Config;
 use zFramework\Core\Facades\DB;
@@ -165,8 +166,8 @@ class Report
             'class'   => get_class($e),
             'message' => $e->getMessage(),
             'code'    => $e->getCode(),
-            'file'    => $e->getFile(),
-            'line'    => $e->getLine(),
+            'file'    => Build::source($e->getFile(), $e->getLine())[0],
+            'line'    => Build::source($e->getFile(), $e->getLine())[1],
             'frames'  => self::pairArguments($frames, $trace),
         ];
     }
@@ -183,6 +184,8 @@ class Report
      */
     private static function frame(string $file, int $line, array $called, int $index, int $traceIndex): array
     {
+        [$file, $line] = Build::source($file, $line);
+
         $frame = [
             'index'    => $index,
             'trace'    => $traceIndex,
@@ -201,8 +204,7 @@ class Report
         if (preg_match('/^(.*)\((\d+)\) : eval\(\)\'d code$/', $frame['file'], $m)) {
             $frame['compiled'] = ['file' => $m[1], 'line' => $line];
             $frame['kind']     = 'view';
-            $frame['file']     = $m[1];
-            $frame['line']     = (int) $m[2];
+            [$frame['file'], $frame['line']] = Build::source($m[1], (int) $m[2]);
             return $frame;   # resolved in pairArguments(), which knows the eval order
         }
 

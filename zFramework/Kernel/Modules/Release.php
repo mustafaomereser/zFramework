@@ -86,6 +86,8 @@ class Release
         $elapsed_time = array_filter(secondsToHours(time() - $start_time), fn($val) => $val > 0);
         Terminal::text("[color=blue]Elapsed time: " . (!count($elapsed_time) ? "finished instantly" : implode(', ', array_map(fn($val, $key) => $val . $key, $elapsed_time, array_keys($elapsed_time)))) . "[/color]");
 
+        if ($warning = Build::warning()) Terminal::text("[color=red]Take this release again: $warning. With debug off the server would go on running the old code.[/color]");
+
         file_put_contents2(self::$cache . "/$release_name.json", json_encode(['last' => time()], JSON_UNESCAPED_UNICODE));
     }
 
@@ -123,6 +125,8 @@ class Release
         foreach (file($gitignore, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
             $line = trim($line);
             if ($line === '' || str_starts_with($line, '#')) continue;
+            # Kept out of git, not out of a release: it is made here to be served there.
+            if (trim($line, '/') === 'zFramework/build') continue;
             self::$ignored[] = $line;
         }
     }

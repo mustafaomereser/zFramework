@@ -17,6 +17,18 @@ class Run
     static bool $dumpStyled = false;
 
     /**
+     * What the build holds, when the request runs on one (`php terminal build`):
+     *
+     *   loaded     framework files that are in it, by path, with the function that
+     *              stands for the file - or null when loading the build was enough
+     *   modules    module => the function that returns what its info.php returns
+     *   providers  the classes in App/Providers
+     *
+     * Empty without a build, and then everything is found on the disk.
+     */
+    public static array $build = [];
+
+    /**
      * Include a file the framework itself generated, null when it is broken.
      *
      * One cut short - an upload that dropped, a disk that filled, a power cut - is a
@@ -41,6 +53,7 @@ class Run
     public static function includer($_path, $include_in_folder = true, $reverse_include = false, $ext = '.php', ?string $except = null)
     {
         $_path = str_replace('\\', '/', $_path);
+        if (self::$build && array_key_exists($_path, self::$build['loaded'])) return self::$build['loaded'][$_path]?->__invoke();
         if ($except && $_path === str_replace('\\', '/', $except)) return null;
 
         if (is_file($_path)) {
@@ -161,6 +174,11 @@ class Run
         if (self::$providersLoaded) return new self();
         self::$providersLoaded = true;
 
+        if (self::$build) {
+            foreach (self::$build['providers'] as $provider) new $provider;
+            return new self();
+        }
+
         # Not glob(): it stats every file it finds, for twice the time.
         foreach (@scandir(BASE_PATH . '/App/Providers') ?: [] as $file)
             if ($file[0] !== '.' && str_ends_with($file, '.php')) new ('App\\Providers\\' . substr($file, 0, -4));
@@ -206,11 +224,15 @@ class Run
 
     public static function findModules(string $path)
     {
-        if (!is_dir($path)) return new self();
-        foreach (scan_dir($path) as $module) {
-            $info_path = "$path/$module/info.php";
-            if (!is_file($info_path)) continue;
-            $info = include($info_path);
+        $built = self::$build && $path === base_path('/modules') ? self::$build['modules'] : null;
+        if ($built === null && !is_dir($path)) return new self();
+        foreach ($built === null ? scan_dir($path) : array_keys($built) as $module) {
+            if ($built !== null) $info = $built[$module]();
+            else {
+                $info_path = "$path/$module/info.php";
+                if (!is_file($info_path)) continue;
+                $info = include($info_path);
+            }
             if ($info['status']) self::$modules[$info['sort']] = (['module' => $module, 'path' => "$path/$module"] + $info);
         }
         ksort(self::$modules);

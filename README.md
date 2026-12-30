@@ -117,6 +117,7 @@ replacement for it.
   - [14.3. Updating the Framework](#143-updating-the-framework)
   - [14.4. Tests](#144-tests)
   - [14.5. Inspect](#145-inspect)
+  - [14.6. Build](#146-build)
 - [15. API](#15-api)
 - [16. Helper Methods](#16-helper-methods)
 - [17. AutoSSL](#17-autossl)
@@ -2314,6 +2315,11 @@ php terminal push-notification test       # check encryption against the RFC vec
 php terminal pusher status                # config/pusher.php + does the API answer; `status admin` for another app
 php terminal pusher test                  # send `ping` to `zf-test` now; `test - orders created` picks channel/event
 
+# Build (14.6)
+php terminal build                        # optional: the files every request loads, in one
+php terminal build where 1234             # the source of a line in it
+php terminal build clear
+
 # Release
 php terminal release make --name=v1.2 --minify
 
@@ -2486,7 +2492,7 @@ address) or a 404 is reported at once, and every failure says which of these it 
 6. report the config differences, or apply them with `--config`
 7. report what belongs to the application and so is never written (below)
 8. say so if the core's `require` in `composer.json` is not what yours has (your own packages are not compared)
-9. clear the compiled views and the route cache — both were built against the old core
+9. clear the compiled views, the route cache and the build (§14.6) — all were made from the old core
 
 **What the update reports but never writes.** Two kinds of file live in the application yet
 come from the framework:
@@ -2544,6 +2550,7 @@ back.
 
 ### Upgrading to 3.5.0
 
+- **New: `php terminal build`** (§14.6), optional: the files every request loads in one, compared before it is kept.
 - **`php terminal release` packed no file with `rr` in its path.** `.gitignore` lines matched any path containing them, and
   `rr` (the RoadRunner binary) is in `error_handlers`, `errors` and `ErrorLog`. Those files have not been in a release since
   3.2; make one with `--date=2026-07-01` to send them. Patterns are now read the way git reads them.
@@ -2779,6 +2786,34 @@ welcome page's terminal still routed, `/demo` still routed, routes not cached, p
 every request, recent errors.
 
 `status`, `ready` and `map` take `--json`: one line that starts with `json:`.
+
+### 14.6. Build
+
+```bash
+php terminal build                 # write zFramework/build/<version>.php
+php terminal build /blog /about    # compare these pages too, besides / and a missing one
+php terminal build where 1234      # the source file and line of a line in it
+php terminal build clear           # remove it
+```
+
+Optional. It puts the framework files every request loads into one file: the core of a page,
+`modules/*/info.php` and the list of `App/Providers`. Nothing else changes: `App/`, routes, config
+and the database classes are read as before, and deleting the file takes you back. The framework's
+part of a request drops by about a sixth; a page that waits for the database gains little.
+
+After writing it, the command asks the pages with and without the build and compares the answers.
+If one differs, the build is removed.
+
+- **Take it again** after changing the framework, a module's `info.php`, or adding or removing a
+  module or a provider. With debug on a stale build is noticed and passed over. **With debug off
+  nothing checks**: the old code goes on running. `inspect ready` and `release make` say when it is stale.
+- Take it as the last step of a deploy, before FPM is reloaded.
+- `.gitignore` keeps it out of git; `release make` packs it. A project from before 3.5.0 adds
+  `zFramework/build` to its `.gitignore`.
+- `update` removes it, and says to take a new one.
+- An error inside it is reported with the source file and line. PHP's own warnings name the build;
+  `build where` translates those.
+- The terminal, cron scripts and RoadRunner workers do not use it.
 
 ---
 
@@ -3534,6 +3569,7 @@ to almost nobody.
       somewhere central instead of on each machine's disk
 - [ ] `php terminal route cache` run by the deploy script, after the new code is
       in place
+- [ ] if you use `php terminal build` (§14.6): run there too, before FPM is reloaded
 - [ ] `php terminal db migrate` run before the new code goes live
 
 ---
