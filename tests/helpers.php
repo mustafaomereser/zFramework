@@ -240,3 +240,27 @@ test('an array pages through the shipped view like a table does', function () {
     contains('page=414', $html);
     same(false, str_contains($html, 'Warning'));
 });
+
+test('Crypter writes the bytes it always wrote', function () {
+    $Crypter = \zFramework\Core\Crypter::class;
+    $old = [$Crypter::$key, $Crypter::$salt];
+    Test::cleanup(function () use ($Crypter, $old) { [$Crypter::$key, $Crypter::$salt] = $old; });
+
+    # The formula cookies and tokens already out there were written with.
+    $formula = function (string $text, string $key, string $salt): string {
+        $out = '';
+        for ($i = 0; $i < strlen($text); $i++) $out .= chr((ord($text[$i]) + ord($key[($i + 1) % strlen($key)])) % 256);
+        return base64_encode($out) . $salt;
+    };
+
+    mt_srand(7);
+    foreach (['k', 'anahtar', random_bytes(33)] as $key) {
+        [$Crypter::$key, $Crypter::$salt] = [$key, '=tuz'];
+        for ($length = 0; $length <= 90; $length++) {
+            $text = '';
+            for ($i = 0; $i < $length; $i++) $text .= chr(mt_rand(0, 255));
+            if ($Crypter::encode($text) !== $formula($text, $key, '=tuz') || $Crypter::decode($Crypter::encode($text)) !== $text) return same(bin2hex($text), 'differs', 'key ' . bin2hex($key));
+        }
+    }
+    same('Şifre|1|ğ', $Crypter::decode($Crypter::encode('Şifre|1|ğ')));
+});

@@ -26,9 +26,13 @@ class Crypter
      */
     public static function encode(string $xml): string
     {
+        # The leading \ is not decoration: from inside a namespace it is what lets PHP
+        # run these without a lookup, and this is per byte of every cookie.
         $keys = self::$key;
+        $size = \strlen($keys);
+        $length = \strlen($xml);
         $encrypted = '';
-        for ($i = 0; $i < strlen($xml); $i++) $encrypted .= chr(ord($xml[$i]) + ord($keys[($i + 1) % strlen($keys)]));
+        for ($i = 0; $i < $length; $i++) $encrypted .= \chr(\ord($xml[$i]) + \ord($keys[($i + 1) % $size]));
         return base64_encode($encrypted) . self::$salt;
     }
 
@@ -41,8 +45,10 @@ class Crypter
     {
         $xml = base64_decode(str_replace([self::$salt], '', $xml));
         $keys = self::$key;
+        $size = \strlen($keys);
+        $length = \strlen($xml);
         $decrypted = '';
-        for ($i = 0; $i < strlen($xml); $i++) $decrypted .= chr(ord($xml[$i]) - ord($keys[($i + 1) % strlen($keys)]));
+        for ($i = 0; $i < $length; $i++) $decrypted .= \chr(\ord($xml[$i]) - \ord($keys[($i + 1) % $size]));
         return $decrypted;
     }
 

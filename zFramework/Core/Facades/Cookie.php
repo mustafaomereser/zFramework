@@ -16,6 +16,22 @@ class Cookie
     ];
 
     /**
+     * Stored names already worked out, by the name they were asked for.
+     */
+    private static array $names = [];
+
+    /**
+     * Forget the names between requests: an application may put an id in one, and a
+     * worker would collect them for as long as it lives.
+     *
+     * @return void
+     */
+    public static function flushRequestState(): void
+    {
+        self::$names = [];
+    }
+
+    /**
      * Set Defaults.
      */
     public static function init()
@@ -40,7 +56,7 @@ class Cookie
      */
     public static function keyparse($key): string
     {
-        return str_replace(["=", ",", ";", " ", "\t", "\r", "\n", "\013", "\014", "+", "%"], '', Crypter::encode($key));
+        return self::$names[$key] ??= str_replace(["=", ",", ";", " ", "\t", "\r", "\n", "\013", "\014", "+", "%"], '', Crypter::encode($key));
     }
 
     /**

@@ -219,6 +219,33 @@ test('auth-token carries a signed expiry, so a copied cookie dies with it', func
     falsy($as($id), 'the bare id the cookie used to hold - valid for as long as the password was');
 });
 
+test('credentials changed after they were accepted are checked again', function () {
+    $Auth = \zFramework\Core\Facades\Auth::class;
+    $user = $Auth::model()->select('id, password')->where('email', 'admin@localhost.com')->first();
+    if (!$user) skip('no seeded admin user on this database (`db migrate --seed`)');
+    Test::cleanup(fn() => $Auth::logout());
+
+    $name = fn(string $key) => \zFramework\Core\Facades\Cookie::keyparse($key);
+    $sign = function () use ($Auth, $user) {
+        $Auth::flushRequestState();
+        truthy($Auth::login($user));
+        truthy($Auth::user());
+        truthy($Auth::user(), 'the second time is answered from the first');
+    };
+
+    $sign();
+    $_COOKIE[$name('auth-password')] = \zFramework\Core\Crypter::encode('another');
+    falsy($Auth::user(), 'the password cookie no longer matches');
+
+    $sign();
+    $_COOKIE[$name('auth-token')] = \zFramework\Core\Crypter::encode($user['id'] . '|' . (time() + 999999) . '|x');
+    falsy($Auth::user(), 'the signature no longer matches');
+
+    $sign();
+    $Auth::logout();
+    falsy($Auth::user(), 'signed out in the same request');
+});
+
 test('a guarded password stays out of Auth::user() and the API, and signing in still works', function () use ($request) {
     $Auth = \zFramework\Core\Facades\Auth::class;
     $user = $Auth::model()->select('id, password, api_token')->where('email', 'admin@localhost.com')->first();

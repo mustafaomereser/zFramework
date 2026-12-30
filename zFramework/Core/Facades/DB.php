@@ -704,12 +704,16 @@ class DB
         $this->closures();
         $primary_key = $this->getPrimary();
         foreach ($rows as $key => $row) {
-            foreach ($GLOBALS['model-closures'][static::class] as $closure) $rows[$key][$closure] = fn(...$args) => $this->{$closure}(...array_merge($args, [$row]));
+            # Collected first: added to the row one by one, each new key grew a copy of it.
+            $closures = [];
+            foreach ($GLOBALS['model-closures'][static::class] as $closure) $closures[$closure] = fn(...$args) => $this->{$closure}(...array_merge($args, [$row]));
 
             if (isset($row[$primary_key])) {
-                $rows[$key]['update'] = fn($sets) => $this->where($primary_key, $row[$primary_key])->update($sets);
-                $rows[$key]['delete'] = fn() => $this->where($primary_key, $row[$primary_key])->delete();
+                $closures['update'] = fn($sets) => $this->where($primary_key, $row[$primary_key])->update($sets);
+                $closures['delete'] = fn() => $this->where($primary_key, $row[$primary_key])->delete();
             }
+
+            if ($closures) $rows[$key] = array_replace($row, $closures);
         }
         return $rows;
     }

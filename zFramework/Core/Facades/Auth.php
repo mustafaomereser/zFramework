@@ -40,6 +40,27 @@ class Auth
     private static array $request = [];
 
     /**
+     * The credentials user() last accepted, exactly as they arrived. A request asks
+     * who is signed in several times over - init(), check(), user() - and the same
+     * cookies against the same row have the same answer.
+     */
+    private static ?string $accepted = null;
+
+    /**
+     * What the visitor sent to be recognised by, undecoded.
+     *
+     * @return string
+     */
+    private static function presented(): string
+    {
+        [$token, $password] = self::$api_mode
+            ? [self::$request['auth-token'] ?? '', self::$request['auth-password'] ?? '']
+            : [$_COOKIE[Cookie::keyparse('auth-token')] ?? '', $_COOKIE[Cookie::keyparse('auth-password')] ?? ''];
+
+        return (is_string($token) ? $token : '') . "\n" . (is_string($password) ? $password : '');
+    }
+
+    /**
      * Write a value where this request keeps it.
      *
      * @param string   $key
@@ -102,6 +123,7 @@ class Auth
     public static function flushRequestState(): void
     {
         self::$user     = null;
+        self::$accepted = null;
         self::$api_mode = false;
         self::$request  = [];
     }
@@ -378,6 +400,9 @@ class Auth
     {
         if (self::tokenMode()) return self::userFromToken();
 
+        $presented = self::presented();
+        if (self::$user && self::$accepted === $presented) return self::visible(self::$user);
+
         if (!$token = self::stored('auth-token')) return false;
 
         # id|expires|signature - see stamp(). Anything else, an expired stamp or a
@@ -401,6 +426,7 @@ class Auth
             return false;
         }
 
+        self::$accepted = $presented;
         return self::visible(self::$user);
     }
 

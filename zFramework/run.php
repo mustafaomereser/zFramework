@@ -53,6 +53,7 @@ class Run
      */
     private const REQUEST_STATE = [
         \zFramework\Core\Facades\Auth::class,
+        \zFramework\Core\Facades\Cookie::class,
         \zFramework\Core\Facades\Session::class,
         \zFramework\Core\Facades\Defer::class,
         \zFramework\Core\Facades\Lang::class,
