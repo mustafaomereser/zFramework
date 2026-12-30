@@ -76,6 +76,17 @@ class Config
      */
     public static function get(string $config, bool $returnbool = true)
     {
+        # The file is in memory already: only the key is left to look up.
+        $parts = explode('.', $config);
+        if (isset(self::$caches[$parts[0]]) && !in_array('', $parts, true) && ($parts[1] ?? null) !== '0') {
+            $value = self::$caches[$parts[0]];
+            for ($i = 1, $count = count($parts); $i < $count; $i++) {
+                if (!is_array($value) || !array_key_exists($parts[$i], $value)) return null;
+                $value = $value[$parts[$i]];
+            }
+            return $value;
+        }
+
         $data = self::parseUrl($config);
         if ($data === false) return $returnbool ? false : $config;
         $cache_name = str_replace('/', '.', $data['find']);

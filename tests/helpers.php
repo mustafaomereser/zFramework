@@ -14,6 +14,20 @@ use zFramework\Core\Helpers\Date;
 use zFramework\Core\Helpers\File;
 use zFramework\Core\ResponseSignal;
 
+test('config() answers the same from memory as from the file', function () {
+    $ask = fn() => [config('app.lang'), config('app.none'), config('app.lang.deeper'), config('app..lang'), config('model.consts.created_at'), count(config('app.0')), count(config('app'))];
+    \zFramework\Core\Facades\Config::clearCache();
+    $cold = array_map(function ($key) {
+        \zFramework\Core\Facades\Config::clearCache();
+        $value = config($key);
+        return is_array($value) ? count($value) : $value;
+    }, ['app.lang', 'app.none', 'app.lang.deeper', 'app..lang', 'model.consts.created_at', 'app.0', 'app']);
+
+    config('app');
+    config('model');
+    same($cold, $ask());
+});
+
 test('back() only follows a same-host referer', function () {
     $target = function (string $referer) {
         $_SERVER['HTTP_HOST']    = 'localhost';

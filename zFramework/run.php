@@ -141,7 +141,9 @@ class Run
         if (self::$providersLoaded) return new self();
         self::$providersLoaded = true;
 
-        foreach (glob(BASE_PATH . "/App/Providers/*.php") as $provider) new ($provider = str_replace("/", "\\", str_replace([BASE_PATH . '/', '.php'], '', $provider)));
+        # Not glob(): it stats every file it finds, for twice the time.
+        foreach (@scandir(BASE_PATH . '/App/Providers') ?: [] as $file)
+            if ($file[0] !== '.' && str_ends_with($file, '.php')) new ('App\\Providers\\' . substr($file, 0, -4));
         return new self();
     }
 
@@ -439,6 +441,16 @@ class Run
         $signal->send();
         if ($signal->navigates()) return;
 
+        self::forgetOneTimeData();
+    }
+
+    /**
+     * Alerts and JustOneTime data nobody read. Without a session there is neither.
+     */
+    private static function forgetOneTimeData(): void
+    {
+        if (!\zFramework\Core\Facades\Session::exists()) return;
+
         \zFramework\Core\Facades\Alerts::unset();
         \zFramework\Core\Facades\JustOneTime::unset();
     }
@@ -498,8 +510,7 @@ class Run
             # Every route is registered by now: resolve the request once, then run it.
             \zFramework\Core\Route::match();
             \zFramework\Core\Route::run();
-            \zFramework\Core\Facades\Alerts::unset(); # forgot alerts
-            \zFramework\Core\Facades\JustOneTime::unset(); # forgot data
+            self::forgetOneTimeData();
         } catch (\zFramework\Core\ResponseSignal $signal) {
             # abort(), redirect(), refresh(), a file download: the response is
             # ready and nothing else should run. Unlike die(), this leaves a

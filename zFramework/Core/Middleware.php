@@ -15,9 +15,9 @@ class Middleware
         $declined = [];
         foreach ($middlewares as $middleware) {
             $call = new $middleware();
-            if (call_user_func_array([$call, 'attempt'], [])) continue;
+            if ($call->attempt()) continue;
             $declined[] = $middleware;
-            if (!$callback) call_user_func_array([$call, 'error'], []);
+            if (!$callback) $call->error();
         }
 
         return $callback ? $callback($declined) : (count($declined) ? false : true);

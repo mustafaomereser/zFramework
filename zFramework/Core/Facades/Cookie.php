@@ -122,7 +122,10 @@ class Cookie
      */
     public static function get(string $key)
     {
-        return isset($_COOKIE[self::keyparse($key)]) ? Crypter::decode($_COOKIE[self::keyparse($key)]) : NULL;
+        if (!$_COOKIE) return null;
+
+        $name = self::keyparse($key);
+        return isset($_COOKIE[$name]) ? Crypter::decode($_COOKIE[$name]) : null;
     }
 
     /**
