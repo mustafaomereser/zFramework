@@ -77,34 +77,17 @@ function errorHandlerRender($data): string
     }
 
     if (Report::setting('logging') ?? true) {
-        $path = errorReportOnce(Report::place($thrown), Report::said($thrown), function () use (&$html, $render, $gather, $thrown): string {
-            $html ??= $render('html')($gather());
-
-            # Second, random suffix, exception class: sortable, collision-free, and
-            # readable in a directory listing without opening anything.
-            $path = ERROR_LOG_DIR . '/' . date('Y-m-d-H-i-s') . '-' . bin2hex(random_bytes(3)) . '-' . str_replace('\\', '.', get_class($thrown)) . '.html';
-            file_put_contents2($path, $html);
-            return $path;
+        # Pruned in there, before the callback: the shipped one dies under the cli.
+        $path = errorHandlerWrite($thrown, function () use (&$html, $render, $gather): string {
+            return $html ??= $render('html')($gather());
         });
-
-        # Before the callback: the shipped one dies under the cli.
-        pruneErrorLogs();
 
         # Every time, also for one that was only counted: it gets the report that is
         # there, with the count in it.
         if (is_callable($callback = Report::setting('callback'))) $callback($path, $html ?? (string) @file_get_contents($path));
     }
 
-    # One line to a stream a log collector can read. The HTML files above are
-    # unbeatable while debugging one machine and useless across several.
-    if ($stream = Report::setting('stream')) {
-        $summary = sprintf('[zFramework] %s: %s in %s:%s', get_class($thrown), $thrown->getMessage(), ...\zFramework\Core\Build::source($thrown->getFile(), $thrown->getLine()));
-        match ($stream) {
-            'syslog' => syslog(LOG_ERR, $summary),
-            'stderr' => @file_put_contents('php://stderr', $summary . PHP_EOL),
-            default  => error_log($summary),
-        };
-    }
+    errorHandlerStream($thrown, LOG_ERR);
 
     # Production: the visitor learns that something failed and nothing else.
     if (!$debug) {
@@ -114,6 +97,55 @@ function errorHandlerRender($data): string
     }
 
     return $html ?? '';
+}
+
+/**
+ * errorWarning(), once it is needed.
+ */
+function errorHandlerWarn(\zFramework\Core\Warning $warning): void
+{
+    if (Report::setting('logging') ?? true)
+        errorHandlerWrite($warning, fn(): string => (include __DIR__ . '/render/html.php')(Report::build($warning)));
+
+    errorHandlerStream($warning, LOG_WARNING);
+}
+
+/**
+ * The report under error_logs/: written the first time, counted after.
+ *
+ * @param \Throwable $thrown
+ * @param \Closure   $html Renders it; not called for one that is there already.
+ * @return string The report's path.
+ */
+function errorHandlerWrite(\Throwable $thrown, \Closure $html): string
+{
+    $path = errorReportOnce(Report::place($thrown), Report::said($thrown), function () use ($thrown, $html): string {
+        # Second, random suffix, exception class: sortable, collision-free, and
+        # readable in a directory listing without opening anything.
+        $class = $thrown instanceof \zFramework\Core\Warning ? 'Warning' : str_replace('\\', '.', get_class($thrown));
+        $path  = ERROR_LOG_DIR . '/' . date('Y-m-d-H-i-s') . '-' . bin2hex(random_bytes(3)) . "-$class.html";
+        file_put_contents2($path, $html());
+        return $path;
+    });
+
+    pruneErrorLogs();
+    return $path;
+}
+
+/**
+ * One line to a stream a log collector can read. The HTML files are unbeatable
+ * while debugging one machine and useless across several.
+ */
+function errorHandlerStream(\Throwable $thrown, int $level): void
+{
+    if (!$stream = Report::setting('stream')) return;
+
+    $summary = sprintf('[zFramework] %s: %s in %s:%s', get_class($thrown), $thrown->getMessage(), ...\zFramework\Core\Build::source($thrown->getFile(), $thrown->getLine()));
+    match ($stream) {
+        'syslog' => syslog($level, $summary),
+        'stderr' => @file_put_contents('php://stderr', $summary . PHP_EOL),
+        default  => error_log($summary),
+    };
 }
 
 /**

@@ -139,6 +139,12 @@ class View
 
         $view_path = self::resolveViewPath($view_name);
 
+        # Still an empty page, as it always was - projects may count on it - but one
+        # somebody hears about: with display_errors off nothing else said a word. Not
+        # under `@`, which is how abort() asks for an error page that may not exist.
+        if (!is_file($view_path) && error_reporting() & E_WARNING && function_exists('errorWarning'))
+            errorWarning(new Warning("View: " . ($isExtend ? "@extends('$view_name') in `$prevViewName`" : "`$view_name`") . " - no such view ($view_path). The page was sent without it."));
+
         self::$compiledFiles[] = $view_path;
         self::$view_path       = $view_path;
         self::$view            = self::marker($view_path, 1) . file_get_contents($view_path);

@@ -760,6 +760,10 @@ mention it once, in a sentence, even if no build was ever taken there. Do not pr
   line, `<!--zfn:0000000214 <last>-->`, is written over in place, and `inspect status` / `inspect
   error` read it. A different message is its own report, 100 per place at most. `error.callback`
   and `error.stream` run every time, so throttle inside the callback if it mails.
+- **A warning is a report that does not stop the page**: `errorWarning(new \zFramework\Core\Warning('...'))`
+  writes `error_logs/...-Warning.html` and the `error.stream` line; status and output stay, and
+  `error.callback` is not called. The core uses it for a `view()` / `@extends` naming a view that does
+  not exist, which renders empty with a 200. `@view(...)` reports nothing.
 - `suggestions/<code>.php` is included into the page for a matching exception code (1000,
   1001, 42S02 ship) — arbitrary PHP behind the debug gate, by design.
 - **A fatal is reported too, by a shutdown handler, not by `errorHandler()`.** Running out of

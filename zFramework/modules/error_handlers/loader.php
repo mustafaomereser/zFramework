@@ -23,6 +23,24 @@ function errorHandler($data)
 }
 
 /**
+ * Report something that is wrong without stopping the page: a report under error_logs/
+ * and a line to error.stream, as an error gets. Nothing is shown and the status stays.
+ * The error callback is not called: it is told about failures, and may end the request.
+ *
+ * @param \zFramework\Core\Warning $warning
+ * @return void
+ */
+function errorWarning(\zFramework\Core\Warning $warning): void
+{
+    # Whatever goes wrong in here, the page was going to be answered.
+    try {
+        require_once FRAMEWORK_PATH . '/modules/error_handlers/handle.php';
+        errorHandlerWarn($warning);
+    } catch (\Throwable) {
+    }
+}
+
+/**
  * Whether this request has already reported an error.
  *
  * The shutdown handler below asks, because the two overlap: in production

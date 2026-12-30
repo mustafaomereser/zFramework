@@ -2550,6 +2550,8 @@ back.
 
 ### Upgrading to 3.5.0
 
+- **A view that does not exist is reported.** `view()` and `@extends` still give an empty page with a 200, but now leave a
+  `...-Warning.html` in `error_logs/`, with the page that asked. `@view(...)` stays silent.
 - **New: `php terminal build`** (§14.6), optional: the files every request loads in one, compared before it is kept.
 - **`php terminal release` packed no file with `rr` in its path.** `.gitignore` lines matched any path containing them, and
   `rr` (the RoadRunner binary) is in `error_handlers`, `errors` and `ErrorLog`. Those files have not been in a release since
@@ -3221,6 +3223,10 @@ hides the framework's, `t` flips the theme.
 A client that asks for JSON (`X-Requested-With`, or `Accept: application/json`) gets the
 same report as JSON; the terminal gets it as text. **With `debug` off** every shape is a
 500 (503 when the database is down) with one sentence, and the report still goes to `error_logs/` for you.
+
+**A view that does not exist** does not stop the page: it renders empty, and `error_logs/` gets a
+`...-Warning.html` saying which view and who asked, counted like any other report. It goes to
+`error.stream` too, but not to `error.callback`. Write `@view(...)` where missing is fine.
 
 **Nothing is hidden by default.** A password field or a cookie is as likely as anything
 to be where the problem is - an injection attempt arrives in exactly those fields - and

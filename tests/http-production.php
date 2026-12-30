@@ -26,6 +26,8 @@ $GLOBALS["framework_config"]["error"] = ["logging" => true, "callback" => ZfTest
 class ZfTestTold { static function add($path, $html) { file_put_contents(__FILE__ . ".told", basename($path) . " " . strlen($html) . "\n", FILE_APPEND); } }
 zFramework\Core\Route::get("/zf-test-said", fn() => throw new RuntimeException("zf-test-said " . $_GET["n"]));
 zFramework\Core\Route::get("/zf-test-fatal", function () { ini_set("memory_limit", "64M"); $x = str_repeat("zf-test-", 1 << 24); });
+zFramework\Core\Route::get("/zf-test-noview", fn() => "before" . view("zf-test-nowhere") . "after");
+zFramework\Core\Route::get("/zf-test-abort", fn() => abort(418, "zf-test-teapot"));
 zFramework\Core\Route::get("/zf-test-throw", fn() => throw new RuntimeException("zf-test-boom"));
 zFramework\Run::begin();
 ');
@@ -141,4 +143,30 @@ test('one place keeps so many different messages, then counts the newest', funct
     same(6, errorReportCount($last)[0]);
     same(1, errorReportCount($written[0])[0]);
     @unlink(ERROR_LOG_DIR . '/.seen/' . md5('zf-test-limit'));
+});
+
+test('a view that is not there is a warning in error_logs, and the page goes on', function () use ($request, $router) {
+    $reports = fn() => array_values(array_filter(glob(ERROR_LOG_DIR . '/*-Warning.html') ?: [], fn($file) => str_contains(file_get_contents($file), 'zf-test-nowhere')));
+    $told    = (string) @file_get_contents("$router.told");
+
+    for ($i = 0; $i < 3; $i++) {
+        [$status, , $body] = $request('/zf-test-noview');
+        same(200, $status);
+        contains('before', $body);
+        contains('after', $body);
+    }
+
+    same(1, count($reports()), 'one report');
+    same(3, errorReportCount($reports()[0])[0]);
+    contains('no such view', file_get_contents($reports()[0]));
+    same($told, (string) @file_get_contents("$router.told"), 'the callback was called');
+
+    # abort() looks for a page of its own for the code, and does without.
+    $before = count(glob(ERROR_LOG_DIR . '/*-Warning.html'));
+    $answer = $request('/zf-test-abort');
+    same(418, $answer[0]);
+    contains('zf-test-teapot', $answer[2]);
+    same($before, count(glob(ERROR_LOG_DIR . '/*-Warning.html')));
+
+    foreach (glob(FRAMEWORK_PATH . '/storage/views/zf-test-nowhere.*') as $file) @unlink($file);
 });
