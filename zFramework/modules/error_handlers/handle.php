@@ -32,6 +32,10 @@ function errorHandlerRender($data): string
     $floor = defined('ZF_WORKER') ? 1 : 0;
     while (ob_get_level() > $floor) @ob_end_clean();
 
+    # A fresh one in its place: without it the first byte below sends the headers, and
+    # the session - its cookie, the alerts to clear - is written after that.
+    if (PHP_SAPI !== 'cli') ob_start();
+
     # The cli that is a terminal, not the cli that is a worker.
     $terminal = PHP_SAPI === 'cli' && !defined('ZF_WORKER');
 
@@ -91,8 +95,9 @@ function errorHandlerRender($data): string
 
     # Production: the visitor learns that something failed and nothing else.
     if (!$debug) {
-        if (Http::wantsJson()) throw new ResponseSignal(500, ['Content-Type' => 'application/json; charset=utf-8'], $render('json')($report, false));
-        abort(500, 'An unexpected error occurred. It has been reported; if it persists, contact the administrator.');
+        $status = max(500, (int) http_response_code());
+        if (Http::wantsJson()) throw new ResponseSignal($status, ['Content-Type' => 'application/json; charset=utf-8'], $render('json')($report, false));
+        abort($status, 'An unexpected error occurred. It has been reported; if it persists, contact the administrator.');
     }
 
     return $html ?? '';

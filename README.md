@@ -2585,6 +2585,8 @@ back.
   of a migration and put back, it used to be "not changed" or "up to date" and never came.
 - **A transparent image converted to GIF stays transparent on Linux**, where the system's libgd drew the
   background green.
+- **With `debug` off, a database that is down answers 503** with `Retry-After`, as it did with debug on; it was
+  a 500, which a load balancer does not read as "come back later".
 - **New: `search()` and the `fulltext` migration flag** (§2, §2.5) for search boxes on large tables.
 - **A new visitor's session is opened once per request**, not twice, and stays open until the end of it.
   Code that calls `session_start()` itself after using `Session` gets PHP's "already active" notice there;
