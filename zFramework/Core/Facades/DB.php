@@ -772,8 +772,12 @@ class DB
 
         # A counter on the base, not recursion on the extended key: that gave
         # id1, id12, id123 ... - names growing by one digit per value, 200 KB of
-        # SQL for a whereIn() of four hundred.
-        for ($n = max(1, (int) $level); isset($this->buildQuery['data'][$base . $n]); $n++);
+        # SQL for a whereIn() of four hundred. It goes on from the last number this
+        # base was given: counted from 1 for every value, five thousand ids took
+        # twelve million looks and 440 ms.
+        $n = max(1, (int) $level, $this->buildQuery['counters'][$base] ?? 1);
+        while (isset($this->buildQuery['data'][$base . $n])) $n++;
+        $this->buildQuery['counters'][$base] = $n;
         return $base . $n;
     }
     #endregion

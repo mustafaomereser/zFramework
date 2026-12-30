@@ -2548,6 +2548,8 @@ back.
   `1 ... 48 49 [50] 51 52 ... 414` beyond; a million rows used to print 7 MB of links. Views of your own, and a
   `layouts/pagination/default.php` without the `'dot'` branch, still get the whole list.
 - **`_Array::paginate()['links']()` draws its arrows.** It never passed the view `$current_page`, `$page_count` and `$url`.
+- **`whereIn()` and `with()` no longer slow down with the square of the list.** Each value looked for its placeholder's name
+  from the first one: 5,000 ids took 440 ms, of which the query was 4. Lists of a hundred never showed it.
 - **A signed-in page costs less.** The login cookies are verified once per request instead of at every `Auth::check()` /
   `Auth::user()`; changed cookies, a sign-out and the next request are verified again. `Crypter` writes the same bytes, faster.
 

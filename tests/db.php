@@ -207,6 +207,14 @@ test('whereIn stays small and correct at 400 values', function () {
     same(4, count((new ZfTestItem)->whereIn('id', range(1, 400))->get()));
 });
 
+test('whereIn does not slow down with every value it is given', function () {
+    $started = microtime(true);
+    $rows    = (new ZfTestModelsItem)->closureMode(false)->whereIn('id', range(1, 20000))->where('id', 1)->get();
+
+    same([1], array_map('intval', array_column($rows, 'id')));
+    truthy(microtime(true) - $started < 2, 'each value searched for its name from the first one: seconds, not milliseconds');
+});
+
 test('empty IN lists mean none / all', function () {
     same(0, count((new ZfTestItem)->whereIn('id', [])->get()));
     same(4, count((new ZfTestItem)->whereNotIn('id', [])->get()));
