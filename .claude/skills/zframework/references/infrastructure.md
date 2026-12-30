@@ -754,7 +754,7 @@ TestKit: `Test::db()` (the --db key), `Test::table('x')` → `zf_test_x`
 (THE naming contract — nothing else may be created), `Test::pdo()`,
 `Test::cleanup(fn)` (runs after failures and fatals too).
 
-Shipped files: `db` `validator` `view` `helpers` `http` `pgsql` `mongo` - the last two pick
+Shipped files: `db` `validator` `view` `helpers` `http` `pgsql` `mongo` `migrate-create` ... - `pgsql` and `mongo` pick
 their server from connections.php/config or the `ZF_PGSQL_TEST` / `ZF_MONGO_TEST` env vars and
 skip cleanly when neither is there.
 

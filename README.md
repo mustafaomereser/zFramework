@@ -847,6 +847,10 @@ php terminal make observer PostObserver
 
 ### 2.5. Migrations
 
+A table that is not there yet is created whole, columns and indexes in one statement. If the
+server refuses it, the columns are added one by one instead, so the output names the wrong one
+and the rest are there. An existing table is changed column by column.
+
 ```php
 // database/migrations/Posts.php
 namespace Database\Migrations;

@@ -67,14 +67,19 @@ class Db
     private static function pgModify(string $table, string $column, array $data): array
     {
         $statements = [];
+        $primary    = isset($data['index']); # an identity has no default, a key no null
+
+        # Off first: a default the new type cannot take would stop the change. What the
+        # definition does not say is taken away, as MySQL's MODIFY does.
+        if (!$primary) $statements[] = "ALTER TABLE $table ALTER COLUMN $column DROP DEFAULT";
 
         if ($type = trim((string) @$data['type'])) $statements[] = "ALTER TABLE $table ALTER COLUMN $column TYPE $type USING $column::$type";
 
-        if (isset($data['nullstatus'])) $statements[] = "ALTER TABLE $table ALTER COLUMN $column " . (str_contains($data['nullstatus'], 'NOT') ? 'SET NOT NULL' : 'DROP NOT NULL');
+        if (!$primary) $statements[] = "ALTER TABLE $table ALTER COLUMN $column " . (str_contains($data['nullstatus'] ?? '', 'NOT') ? 'SET NOT NULL' : 'DROP NOT NULL');
 
         if (isset($data['default'])) {
             $default = trim(preg_replace('/^\s*DEFAULT\s*/i', '', $data['default']));
-            $statements[] = "ALTER TABLE $table ALTER COLUMN $column " . ($default === '' || strtoupper($default) === 'NULL' ? 'DROP DEFAULT' : "SET DEFAULT $default");
+            if ($default !== '' && strtoupper($default) !== 'NULL') $statements[] = "ALTER TABLE $table ALTER COLUMN $column SET DEFAULT $default";
         }
 
         return $statements;
@@ -215,7 +220,12 @@ class Db
         }
 
         if (in_array(Terminal::$parameters['table'], self::$tables)) return true;
-        return false;
+
+        # Windows and macOS servers keep `MixedCase` as `mixedcase`, or compare it so. Not
+        # found by its bytes, it was dropped and created again - with its rows. On Linux
+        # the two are different tables.
+        if (self::pg() || !(int) self::$db->prepare('SELECT @@lower_case_table_names')->fetchColumn()) return false;
+        return in_array(strtolower(Terminal::$parameters['table']), array_map('strtolower', self::$tables), true);
     }
 
     private static function recursiveScanMigrations($path)
@@ -440,6 +450,229 @@ class Db
     }
 
     /**
+     * One column of columns(), as the pieces of its SQL definition in this server's
+     * dialect. What it asks for beside the column is added to the two lists.
+     *
+     * @param string $column
+     * @param array  $parameters
+     * @param array  $indexes index name => columns
+     * @param array  $touch   columns with `onupdate`, where that takes a trigger
+     * @return array type, nullstatus, default, index, charset - those that apply
+     */
+    private static function definition(string $column, array $parameters, array &$indexes, array &$touch): array
+    {
+        $MySQL_defines      = ['CURRENT_TIMESTAMP'];
+
+        $data = ['type' => 'INT'];
+
+        foreach ($parameters as $parameter) {
+            $switch = explode(':', $parameter);
+            switch ($switch[0]) {
+                case 'primary':
+                    # `primary`             -> PRIMARY KEY AUTO_INCREMENT (default)
+                    # `primary:noincrement` -> PRIMARY KEY only, for uuid/char/natural keys
+                    $data['index'] = " PRIMARY KEY " . (in_array(strtolower($switch[1] ?? ''), ['noincrement', 'noai', 'false']) ? null : "AUTO_INCREMENT ");
+                    break;
+
+                case 'required':
+                    $data['nullstatus'] = " NOT NULL ";
+                    break;
+
+                case 'nullable':
+                    $data['nullstatus'] = " NULL ";
+                    break;
+
+                case 'unique':
+                    $indexes["unique_" . (isset($switch[1]) ? $switch[1] : $column)][] = $column;
+                    break;
+
+                case 'index':
+                    $indexes["idx_" . (isset($switch[1]) ? $switch[1] : $column)][] = $column;
+                    break;
+
+                case 'fulltext':
+                    $indexes["fulltext_" . (isset($switch[1]) ? $switch[1] : $column)][] = $column;
+                    break;
+
+                # String: start
+                case 'text':
+                    $data['type'] = " TEXT ";
+                    break;
+
+                case 'longtext':
+                    $data['type'] = " LONGTEXT ";
+                    break;
+
+                case 'varchar':
+                    $data['type'] = " VARCHAR(" . ($switch[1] ?? 255) . ") ";
+                    break;
+
+                case 'char':
+                    $data['type'] = " CHAR(" . ($switch[1] ?? 50) . ") ";
+                    break;
+
+                case 'json':
+                    $data['type'] = " JSON ";
+                    break;
+
+                # Canonical 36-char textual uuid. Pair with `primary:noincrement`
+                # and `default:(UUID())` for a self-populating uuid key.
+                case 'uuid':
+                    $data['type'] = " CHAR(36) ";
+                    break;
+                # String: end
+
+                # INT: start
+                case 'bigint':
+                    $data['type'] = " BIGINT ";
+                    break;
+
+                case 'int':
+                    $data['type'] = " INT ";
+                    break;
+
+                case 'smallint':
+                    $data['type'] = " SMALLINT ";
+                    break;
+
+                case 'tinyint':
+                    $data['type'] = " TINYINT ";
+                    break;
+
+                case 'bool':
+                    $data['type'] = " TINYINT(1) ";
+                    break;
+
+                case 'decimal':
+                    $data['type'] = " DECIMAL ";
+                    break;
+
+                case 'float':
+                    $data['type'] = " FLOAT ";
+                    break;
+
+                case 'real':
+                    $data['type'] = " REAL ";
+                    break;
+
+                # INT: end
+
+                # Date: start
+                case 'date':
+                    $data['type'] = " DATE ";
+                    break;
+
+                case 'datetime':
+                    $data['type'] = " DATETIME ";
+                    break;
+
+                case 'time':
+                    $data['type'] = " TIME ";
+                    break;
+                # Date: end
+
+                case 'default':
+                    # `default:(EXPRESSION)` passes through verbatim: MySQL 8.0.13+ requires
+                    # function defaults to be wrapped in parentheses, e.g. `default:(UUID())`.
+                    if (isset($switch[1]) && str_starts_with($switch[1], '(')) $data['default'] = " DEFAULT " . implode(':', array_slice($switch, 1)) . " ";
+                    else $data['default'] = " DEFAULT" . ((isset($switch[1]) && strlen($switch[1])) ? (!in_array($switch[1], $MySQL_defines) ? ((is_numeric($switch[1]) ? " " . $switch[1] : " '" . (self::pg() ? str_replace("'", "''", $switch[1]) : addslashes($switch[1])) . "' ")) : (" " . $switch[1])) : ' NULL') . " ";
+                    break;
+
+                case 'charset':
+                    $data['charset'] =  " CHARACTER SET " . strtok($switch[1], '_') . " COLLATE " . $switch[1] . " ";
+                    break;
+
+                case 'onupdate':
+                    # No ON UPDATE clause in PostgreSQL; a trigger written
+                    # after the columns does the same job - see below.
+                    if (self::pg()) $touch[] = $column;
+                    else $data['default'] = $data['default'] . " ON UPDATE CURRENT_TIMESTAMP";
+                    break;
+            }
+        }
+
+        # One dialect in the migration files, two on the wire. The switch
+        # above speaks MySQL; for PostgreSQL the finished definition is
+        # translated in one place rather than forked case by case.
+        if (self::pg()) {
+            $data['type'] = ' ' . strtr(trim((string) @$data['type']), [
+                'LONGTEXT'   => 'TEXT',
+                'TINYINT(1)' => 'SMALLINT',
+                'TINYINT'    => 'SMALLINT',
+                'DATETIME'   => 'TIMESTAMP',
+                # JSONB, not JSON: it is the indexed, binary form - the one
+                # anyone means when they ask PostgreSQL for json.
+                'JSON'       => 'JSONB',
+                'FLOAT'      => 'DOUBLE PRECISION',
+                # MySQL's REAL is a double, PostgreSQL's keeps six digits.
+                'REAL'       => 'DOUBLE PRECISION',
+            ]) . ' ';
+            if (isset($data['index'])) $data['index'] = str_replace('AUTO_INCREMENT', 'GENERATED BY DEFAULT AS IDENTITY', $data['index']);
+            unset($data['charset']); # per-column charsets are a MySQL concept
+        }
+
+        # AUTO_INCREMENT is integer-only. A `primary` on a uuid/char/date column
+        # would fail with 1063; drop the increment instead of breaking the migration.
+        if (isset($data['index']) && (str_contains($data['index'], 'AUTO_INCREMENT') || str_contains($data['index'], 'IDENTITY')) && !preg_match('/\b(TINYINT|SMALLINT|MEDIUMINT|INT|BIGINT)\b/i', $data['type'])) $data['index'] = " PRIMARY KEY ";
+
+        return $data;
+    }
+
+    /**
+     * The migration's indexes and those /profiling/queries wrote. Beside the columns' own,
+     * not merged into them: index:name follows the order columns are declared in, and an
+     * index's order is what the suggestion is about.
+     */
+    private static function withSuggested(object $class, array $indexes, array $columns): array
+    {
+        if (!isset($class::$suggested_indexes) || !is_array($class::$suggested_indexes)) return $indexes;
+
+        $declared = array_change_key_case($columns, CASE_LOWER);
+        foreach ($class::$suggested_indexes as $name => $list)
+            $indexes["idx_$name"] = array_values(array_filter((array) $list, fn($column) => isset($declared[strtolower($column)])));
+
+        return $indexes;
+    }
+
+    /**
+     * Create a table that does not exist yet, whole: columns and indexes in one statement.
+     * A column at a time is one ALTER each, and the server syncs to disk after every one.
+     *
+     * @return bool False when the server refused it: going column by column says which one.
+     */
+    private static function create(string $table, array $definitions, array $indexes, ?string $charset, string $storageEngine): bool
+    {
+        $lines = [];
+        foreach ($definitions as $column => $data)
+            $lines[] = trim("$column " . $data['type'] . (self::pg() ? null : self::charsetClause($table, $column, $data, $charset, [])) . @$data['nullstatus'] . @$data['default'] . @$data['index']);
+
+        # PostgreSQL writes its indexes as statements of their own.
+        if (!self::pg()) foreach ($indexes as $name => $columns)
+            $lines[] = (str_starts_with($name, 'unique_') ? 'UNIQUE ' : (str_starts_with($name, 'fulltext_') ? 'FULLTEXT ' : '')) . 'INDEX `' . substr($name, 0, 60) . '` (`' . implode('`, `', $columns) . '`)';
+
+        $options = self::pg() ? '' : " ENGINE = '$storageEngine'" . ($charset ? ' DEFAULT CHARACTER SET ' . strtok($charset, '_') . " COLLATE $charset" : '');
+
+        try {
+            self::$db->prepare("CREATE TABLE $table (" . implode(', ', $lines) . ")$options");
+            return true;
+        } catch (\PDOException) {
+            return false;
+        }
+    }
+
+    /**
+     * An index name on this server. PostgreSQL keeps them per schema, not per table:
+     * `unique:email` in two migrations is one name, and the second was never created.
+     */
+    private static function indexName(string $table, string $name): string
+    {
+        if (!self::pg()) return substr($name, 0, 60);
+
+        $name = "{$table}_$name";
+        return strlen($name) > 63 ? substr($name, 0, 54) . '_' . substr(md5($name), 0, 8) : $name;
+    }
+
+    /**
      * Description: Migrate database
      * Usage: php terminal db migrate [--fresh] [--force] [--convert-charset] [--seed] [--all] [--module=blog] [--db=default] [--path=sub]
      * @param --fresh            (optional) drop all tables and re-migrate
@@ -453,7 +686,6 @@ class Db
      */
     public static function migrate()
     {
-        $MySQL_defines      = ['CURRENT_TIMESTAMP'];
         $migrations         = [];
         $path               = Terminal::$parameters['--path'] ?? null;
         $migrations_path    = 'migrations' . ($path ? "/$path" : null);
@@ -533,14 +765,25 @@ class Db
             $columns       = $class::columns();
             $storageEngine = $class::$storageEngine ?? 'InnoDB';
             $charset       = $class::$charset ?? null;
-            $table         = $class::$table;
+            # Written unquoted, so PostgreSQL has it in lower case. Asked for as declared it
+            # was never found: a new table every time, over the one with the rows.
+            $table         = self::pg() ? strtolower($class::$table) : $class::$table;
 
             #region: Reset Table.
-            $fresh = $migrate_fresh;
+            $fresh   = $migrate_fresh;
+            $created = false;
             if (!$fresh && !self::table_exists($table)) $fresh = true;
             if ($fresh) {
                 Terminal::text('[color=blue]Info: Migrate forcing.[/color]');
                 self::$db->prepare("DROP TABLE IF EXISTS $table");
+
+                $queue_index_list = $definitions = [];
+                foreach (self::declaredColumns($class, $columns) as $column => $parameters) $definitions[$column] = self::definition($column, $parameters, $queue_index_list, $touch_columns);
+                $queue_index_list = self::withSuggested($class, $queue_index_list, $definitions);
+                $created          = self::create($table, $definitions, $queue_index_list, $charset, $storageEngine);
+            }
+
+            if ($fresh && !$created) {
                 self::$db->prepare("CREATE TABLE $table ($init_column_name int DEFAULT 1 NOT NULL)" . ($charset && !self::pg() ? " CHARACTER SET " . strtok($charset, '_') . " COLLATE $charset" : null));
                 $drop_columns[] = $init_column_name;
             }
@@ -558,7 +801,7 @@ class Db
 
             #region: detect indexes
             $indexes = [];
-            try {
+            if (!$created) try {
                 if (self::pg()) foreach (self::$db->prepare("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = :t", ['t' => $table])->fetchAll(\PDO::FETCH_COLUMN) as $index) {
                     if (!str_ends_with($index, '_pkey')) $indexes[$index] = $index;
                 } else foreach (self::$db->prepare("SHOW INDEX FROM $table")->fetchAll(\PDO::FETCH_ASSOC) as $index) if ($index['Key_name'] != 'PRIMARY') $indexes[$index['Key_name']] = $index['Key_name'];
@@ -575,174 +818,30 @@ class Db
             # Case-insensitively, as MySQL names columns: `email` renamed to `Email`
             # in the migration is the same column, and comparing bytes put it on the
             # drop list - ADD failed (exists), MODIFY passed, DROP took the data.
-            $tableColumns = self::pg()
+            $tableColumns = $created ? [] : (self::pg()
                 ? self::$db->prepare('SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = :t', ['t' => $table])->fetchAll(\PDO::FETCH_COLUMN)
-                : self::$db->prepare("DESCRIBE $table")->fetchAll(\PDO::FETCH_COLUMN);
+                : self::$db->prepare("DESCRIBE $table")->fetchAll(\PDO::FETCH_COLUMN));
             $declared     = array_change_key_case($columns, CASE_LOWER);
             foreach ($tableColumns as $column) if (!isset($declared[strtolower($column)])) $drop_columns[] = $column;
             #
 
-            $queue_index_list = [];
-            $current_charsets = self::pg() ? [] : self::columnCharsets($table);
+            $queue_index_list = $definitions = $touch_columns = [];
+            foreach ($columns as $column => $parameters) $definitions[$column] = self::definition($column, $parameters, $queue_index_list, $touch_columns);
+            $queue_index_list = self::withSuggested($class, $queue_index_list, $columns);
+
+            $current_charsets = self::pg() || $created ? [] : self::columnCharsets($table);
 
             #region: Migrate stuff
             $last_column = null;
             foreach ($columns as $column => $parameters) {
-                $data = ['type' => 'INT'];
-
-                foreach ($parameters as $parameter) {
-                    $switch = explode(':', $parameter);
-                    switch ($switch[0]) {
-                        case 'primary':
-                            # `primary`             -> PRIMARY KEY AUTO_INCREMENT (default)
-                            # `primary:noincrement` -> PRIMARY KEY only, for uuid/char/natural keys
-                            $data['index'] = " PRIMARY KEY " . (in_array(strtolower($switch[1] ?? ''), ['noincrement', 'noai', 'false']) ? null : "AUTO_INCREMENT ");
-                            break;
-
-                        case 'required':
-                            $data['nullstatus'] = " NOT NULL ";
-                            break;
-
-                        case 'nullable':
-                            $data['nullstatus'] = " NULL ";
-                            break;
-
-                        case 'unique':
-                            $queue_index_list["unique_" . (isset($switch[1]) ? $switch[1] : $column)][] = $column;
-                            break;
-
-                        case 'index':
-                            $queue_index_list["idx_" . (isset($switch[1]) ? $switch[1] : $column)][] = $column;
-                            break;
-
-                        case 'fulltext':
-                            $queue_index_list["fulltext_" . (isset($switch[1]) ? $switch[1] : $column)][] = $column;
-                            break;
-
-                        # String: start
-                        case 'text':
-                            $data['type'] = " TEXT ";
-                            break;
-
-                        case 'longtext':
-                            $data['type'] = " LONGTEXT ";
-                            break;
-
-                        case 'varchar':
-                            $data['type'] = " VARCHAR(" . ($switch[1] ?? 255) . ") ";
-                            break;
-
-                        case 'char':
-                            $data['type'] = " CHAR(" . ($switch[1] ?? 50) . ") ";
-                            break;
-
-                        case 'json':
-                            $data['type'] = " JSON ";
-                            break;
-
-                        # Canonical 36-char textual uuid. Pair with `primary:noincrement`
-                        # and `default:(UUID())` for a self-populating uuid key.
-                        case 'uuid':
-                            $data['type'] = " CHAR(36) ";
-                            break;
-                        # String: end
-
-                        # INT: start
-                        case 'bigint':
-                            $data['type'] = " BIGINT ";
-                            break;
-
-                        case 'int':
-                            $data['type'] = " INT ";
-                            break;
-
-                        case 'smallint':
-                            $data['type'] = " SMALLINT ";
-                            break;
-
-                        case 'tinyint':
-                            $data['type'] = " TINYINT ";
-                            break;
-
-                        case 'bool':
-                            $data['type'] = " TINYINT(1) ";
-                            break;
-
-                        case 'decimal':
-                            $data['type'] = " DECIMAL ";
-                            break;
-
-                        case 'float':
-                            $data['type'] = " FLOAT ";
-                            break;
-
-                        case 'real':
-                            $data['type'] = " REAL ";
-                            break;
-
-                        # INT: end
-
-                        # Date: start
-                        case 'date':
-                            $data['type'] = " DATE ";
-                            break;
-
-                        case 'datetime':
-                            $data['type'] = " DATETIME ";
-                            break;
-
-                        case 'time':
-                            $data['type'] = " TIME ";
-                            break;
-                        # Date: end
-
-                        case 'default':
-                            # `default:(EXPRESSION)` passes through verbatim: MySQL 8.0.13+ requires
-                            # function defaults to be wrapped in parentheses, e.g. `default:(UUID())`.
-                            if (isset($switch[1]) && str_starts_with($switch[1], '(')) $data['default'] = " DEFAULT " . implode(':', array_slice($switch, 1)) . " ";
-                            else $data['default'] = " DEFAULT" . ((isset($switch[1]) && strlen($switch[1])) ? (!in_array($switch[1], $MySQL_defines) ? ((is_numeric($switch[1]) ? " " . $switch[1] : " '" . addslashes($switch[1]) . "' ")) : (" " . $switch[1])) : ' NULL') . " ";
-                            break;
-
-                        case 'charset':
-                            $data['charset'] =  " CHARACTER SET " . strtok($switch[1], '_') . " COLLATE " . $switch[1] . " ";
-                            break;
-
-                        case 'onupdate':
-                            # No ON UPDATE clause in PostgreSQL; a trigger written
-                            # after the columns does the same job - see below.
-                            if (self::pg()) $touch_columns[] = $column;
-                            else $data['default'] = $data['default'] . " ON UPDATE CURRENT_TIMESTAMP";
-                            break;
-                    }
-                }
-
-                # One dialect in the migration files, two on the wire. The switch
-                # above speaks MySQL; for PostgreSQL the finished definition is
-                # translated in one place rather than forked case by case.
-                if (self::pg()) {
-                    $data['type'] = ' ' . strtr(trim((string) @$data['type']), [
-                        'LONGTEXT'   => 'TEXT',
-                        'TINYINT(1)' => 'SMALLINT',
-                        'TINYINT'    => 'SMALLINT',
-                        'DATETIME'   => 'TIMESTAMP',
-                        # JSONB, not JSON: it is the indexed, binary form - the one
-                        # anyone means when they ask PostgreSQL for json.
-                        'JSON'       => 'JSONB',
-                        'FLOAT'      => 'DOUBLE PRECISION',
-                    ]) . ' ';
-                    if (isset($data['index'])) $data['index'] = str_replace('AUTO_INCREMENT', 'GENERATED BY DEFAULT AS IDENTITY', $data['index']);
-                    unset($data['charset']); # per-column charsets are a MySQL concept
-                }
-
-                # AUTO_INCREMENT is integer-only. A `primary` on a uuid/char/date column
-                # would fail with 1063; drop the increment instead of breaking the migration.
-                if (isset($data['index']) && (str_contains($data['index'], 'AUTO_INCREMENT') || str_contains($data['index'], 'IDENTITY')) && !preg_match('/\b(TINYINT|SMALLINT|MEDIUMINT|INT|BIGINT)\b/i', $data['type'])) $data['index'] = " PRIMARY KEY ";
+                $data = $definitions[$column];
 
                 if ($fresh || $migrate_force || isset($convert['columns'][strtolower($column)])) $column_need_update = true;
                 else $column_need_update = !isset($last_migrate['tables'][$table]['columns'][$column]['data']) || $last_migrate['tables'][$table]['columns'][$column]['data'] != $data;
 
                 $result = ['loop' => true, 'status' => 0];
-                if ($column_need_update) {
+                if ($created) $result = ['loop' => false, 'status' => 1];
+                elseif ($column_need_update) {
                     # Column position (AFTER/FIRST) is MySQL-only; PostgreSQL
                     # appends, and the order of columns() is cosmetic anyway.
                     $position = self::pg() ? ' ' : ($last_column ? " AFTER $last_column " : ' FIRST ');
@@ -817,20 +916,14 @@ class Db
                 if ($result['status'] === 0) $table_failed = true;
                 $last_migrate['tables'][$table]['date']             = $table_failed ? '1970-01-01 00:00:00' : date('Y-m-d H:i:s');
                 $last_migrate['tables'][$table]['columns'][$column] = ['result' => ['status' => $result['status'], 'message' => $types[$result['status']][0]], 'data' => $result['status'] === 0 ? null : $data];
-                $last_column = $column;
+                # Not one that failed: AFTER it, the next column would fail as well.
+                if ($result['status'] !== 0) $last_column = $column;
             }
             #endregion
 
-            # Written by /profiling/queries. Beside the columns' own, not merged into them:
-            # index:name follows the order columns are declared in, and an index's order
-            # is what the suggestion is about.
-            if (isset($class::$suggested_indexes) && is_array($class::$suggested_indexes) && count($class::$suggested_indexes))
-                foreach ($class::$suggested_indexes as $index_name => $index_columns)
-                    $queue_index_list["idx_$index_name"] = array_values(array_filter((array) $index_columns, fn($index_column) => isset($declared[strtolower($index_column)])));
-
             #region: index management
             foreach ($indexes as $index) try {
-                self::$db->prepare(self::pg() ? "DROP INDEX $index" : "ALTER TABLE $table DROP INDEX $index");
+                self::$db->prepare(self::pg() ? "DROP INDEX \"$index\"" : "ALTER TABLE $table DROP INDEX $index");
                 $cleared_indexes[] = $index;
             } catch (\Throwable $e) {
                 Terminal::text('[color=red]ERR: ' . $e->getMessage() . '[/color]');
@@ -846,8 +939,9 @@ class Db
                 $q = self::pg() ? '"' : '`'; # identifier quote: backtick is MySQL-only
                 $fulltext = str_starts_with($index_key, 'fulltext_');
                 $kind     = str_starts_with($index_key, 'unique_') ? 'UNIQUE' : ($fulltext && !self::pg() ? 'FULLTEXT' : '');
+                if (self::pg()) $index_columns = array_map('strtolower', $index_columns);
                 $on       = $fulltext && self::pg() ? ' USING GIN (' . \zFramework\Core\Facades\DB::searchVector($index_columns) . ')' : "($q" . implode("$q, $q", $index_columns) . "$q)";
-                self::$db->prepare("CREATE $kind INDEX $q" . substr($index_key, 0, 60) . "$q ON $q$table$q$on;");
+                if (!$created || self::pg()) self::$db->prepare("CREATE $kind INDEX $q" . self::indexName($table, $index_key) . "$q ON $q$table$q$on;");
                 Terminal::text("[color=green]-> added index key `$index_key`[/color][color=dark-gray](" . implode(', ', $index_columns) . ")[/color]");
             } catch (\Throwable $e) {
                 Terminal::text('[color=red]ERR: ' . $e->getMessage() . '[/color]');
@@ -876,7 +970,7 @@ class Db
 
             #region: update storage engine.
             if (!self::pg()) {
-                self::$db->prepare("ALTER TABLE $table ENGINE = '$storageEngine'");
+                if (!$created) self::$db->prepare("ALTER TABLE $table ENGINE = '$storageEngine'");
                 Terminal::text("[color=yellow]`" . self::$dbname . ".$table` storage engine is[/color] [color=blue]`$storageEngine`[/color]");
             }
             #endregion
@@ -886,8 +980,12 @@ class Db
             # PostgreSQL has no such clause, so each onupdate column gets a
             # BEFORE UPDATE trigger doing the same thing. Re-runnable: the
             # function is CREATE OR REPLACE, the trigger dropped first.
-            foreach ($touch_columns ?? [] as $touch) {
-                $fn = "zf_touch_{$table}_{$touch}";
+            if (self::pg() && !$created) foreach (self::$db->prepare("SELECT tgname FROM pg_trigger WHERE tgrelid = to_regclass(:t) AND NOT tgisinternal AND starts_with(tgname, 'zf_touch_')", ['t' => $table])->fetchAll(\PDO::FETCH_COLUMN) as $trigger)
+                self::$db->prepare("DROP TRIGGER \"$trigger\" ON $table");
+
+            foreach ($touch_columns as $touch) {
+                $fn = strtolower("zf_touch_{$table}_{$touch}");
+                if (strlen($fn) > 63) $fn = substr($fn, 0, 54) . '_' . substr(md5($fn), 0, 8);
                 self::$db->prepare("CREATE OR REPLACE FUNCTION $fn() RETURNS trigger AS \$zf\$ BEGIN NEW.$touch := CURRENT_TIMESTAMP; RETURN NEW; END \$zf\$ LANGUAGE plpgsql");
                 self::$db->prepare("DROP TRIGGER IF EXISTS $fn ON $table");
                 self::$db->prepare("CREATE TRIGGER $fn BEFORE UPDATE ON $table FOR EACH ROW EXECUTE FUNCTION $fn()");
