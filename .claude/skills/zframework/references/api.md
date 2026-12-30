@@ -579,6 +579,12 @@ php terminal db seed [--db=x]
 php terminal db backup [--compress] [--separate]
 php terminal db restore [--db=x]
 
+# Inspect - reads only. --json prints one line, `json:{...}`
+php terminal inspect status [--json]      # errors of the last day (same one once), what db migrate would create/add/change/index/DROP, queries in a loop
+php terminal inspect error {id}           # one error report as text; id is the file name status prints. Read this, not the HTML
+php terminal inspect ready [--json]       # before going live: debug, crypt key, writable dirs, waiting migrations, admin/admin, web terminal route, /demo, caches
+php terminal inspect map [--json]         # tables, sizes, relations (foreign keys, models, x_id), what is wrong where
+
 # MongoDB
 php terminal mongo status                 # ping + version of the first entry in database/mongoconnections.php
 php terminal mongo indexes                # createIndexes for every App/Models MongoModel's indexes()

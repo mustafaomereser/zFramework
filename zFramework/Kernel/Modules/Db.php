@@ -228,6 +228,140 @@ class Db
         return in_array(strtolower(Terminal::$parameters['table']), array_map('strtolower', self::$tables), true);
     }
 
+    # The five below are for Inspect. No doc block: that is what makes a method a command.
+
+    # Every migration of the application and its modules: connection => table => class.
+    private static function migrations(): array
+    {
+        if (!self::$all_modules) self::$all_modules = array_column(Run::findModules(base_path('/modules'))::$modules, 'module');
+
+        $files = [];
+        foreach (array_merge([BASE_PATH . '/database/migrations'], array_map(fn($module) => BASE_PATH . "/modules/$module/migrations", self::$all_modules)) as $scan) if (is_dir($scan)) $files = array_merge($files, self::recursiveScanMigrations($scan));
+
+        $found = [];
+        foreach ($files as $file) {
+            if (!str_ends_with($file, '.php')) continue;
+            $class = str_replace(['.php', str_replace('\\', '/', BASE_PATH), '/'], ['', '', '\\'], str_replace('\\', '/', $file));
+            if (class_exists($class)) $found[$class::$db][$class::$table][] = new $class;
+        }
+
+        return $found;
+    }
+
+    # Connect without the error page a server that is down would end the process with.
+    private static function reach(string $connection): ?string
+    {
+        $entry = $GLOBALS['databases']['connections'][$connection] ?? null;
+        if (!$entry) return 'not in database/connections.php';
+
+        if (is_array($entry)) try {
+            new \PDO($entry[0], $entry[1] ?? null, $entry[2] ?? null, [\PDO::ATTR_TIMEOUT => 2, \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
+        } catch (\PDOException $e) {
+            $message = $e->getMessage();
+            # Windows answers in its own code page.
+            return mb_check_encoding($message, 'UTF-8') ? $message : 'no connection (' . $e->getCode() . ')';
+        }
+
+        self::connectDB($connection);
+        return null;
+    }
+
+    # What `db migrate` would do, per connection, without doing it.
+    public static function pending(): array
+    {
+        $pending = [];
+        foreach (self::migrations() as $connection => $tables) {
+            $state = ['error' => self::reach($connection), 'create' => [], 'add' => [], 'change' => [], 'index' => [], 'drop' => []];
+            if ($state['error']) {
+                $pending[$connection] = $state;
+                continue;
+            }
+
+            $columns = $indexes = [];
+            $schema  = self::pg() ? 'current_schema()' : 'DATABASE()';
+            foreach (self::$db->prepare("SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = $schema")->fetchAll(\PDO::FETCH_NUM) as [$table, $column]) $columns[strtolower($table)][strtolower($column)] = $column;
+            foreach (self::$db->prepare(self::pg() ? 'SELECT tablename, indexname FROM pg_indexes WHERE schemaname = current_schema()' : 'SELECT DISTINCT table_name, index_name FROM information_schema.statistics WHERE table_schema = DATABASE()')->fetchAll(\PDO::FETCH_NUM) as [$table, $index]) $indexes[strtolower($table)][strtolower($index)] = true;
+
+            $last = json_decode((string) @file_get_contents(self::$db->cache_dir . '/' . self::$dbname . '/last-migrate.json'), true)['tables'] ?? [];
+
+            foreach ($tables as $table => $classes) {
+                $name = strtolower($table);
+                if (!isset($columns[$name])) {
+                    $state['create'][] = $table;
+                    continue;
+                }
+
+                $declared = $wanted = $touch = [];
+                foreach ($classes as $class) {
+                    $own = self::declaredColumns($class, $class::columns());
+                    foreach ($own as $column => $parameters) $declared[strtolower($column)] = self::definition($column, $parameters, $wanted, $touch);
+                    $wanted = self::withSuggested($class, $wanted, $own);
+                }
+
+                # What the last migrate wrote down. A database it never ran on here says nothing.
+                $before = array_change_key_case($last[self::pg() ? $name : $table]['columns'] ?? [], CASE_LOWER);
+                foreach ($declared as $column => $data) {
+                    if (!isset($columns[$name][$column])) $state['add'][] = "$name.$column";
+                    elseif (isset($before[$column]) && ($before[$column]['data'] ?? null) != $data) $state['change'][] = "$name.$column";
+                }
+                foreach (array_diff_key($columns[$name], $declared) as $column) $state['drop'][] = "$name.$column";
+                foreach (array_keys($wanted) as $index) if ($wanted[$index] && !isset($indexes[$name][strtolower(self::indexName($name, $index))])) $state['index'][] = "$name $index";
+            }
+
+            $pending[$connection] = $state;
+        }
+
+        return $pending;
+    }
+
+    # table => declared column names, whatever the database has.
+    public static function declaredTables(): array
+    {
+        $declared = [];
+        foreach (self::migrations() as $tables) foreach ($tables as $table => $classes) foreach ($classes as $class)
+            $declared[$table] = array_merge($declared[$table] ?? [], array_map('strval', array_keys(self::declaredColumns($class, $class::columns()))));
+
+        return $declared;
+    }
+
+    # table => rows (the server's estimate) and bytes.
+    public static function sizes(string $connection, bool $reachable): array
+    {
+        if (!$reachable) return [];
+        self::connectDB($connection);
+
+        $sizes = [];
+        foreach (self::$db->prepare(self::pg()
+            ? "SELECT relname, GREATEST(reltuples, 0), pg_total_relation_size(oid) FROM pg_class WHERE relkind IN ('r', 'p') AND relnamespace = current_schema()::regnamespace"
+            : "SELECT table_name, table_rows, data_length + index_length FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'")->fetchAll(\PDO::FETCH_NUM) as [$table, $rows, $bytes]) $sizes[$table] = ['rows' => (int) $rows, 'bytes' => (int) $bytes];
+
+        return $sizes;
+    }
+
+    # [table, the table it points at] pairs.
+    public static function foreignKeys(string $connection): array
+    {
+        self::connectDB($connection);
+
+        return self::$db->prepare(self::pg()
+            ? "SELECT a.relname, b.relname FROM pg_constraint c JOIN pg_class a ON a.oid = c.conrelid JOIN pg_class b ON b.oid = c.confrelid WHERE c.contype = 'f' AND a.relnamespace = current_schema()::regnamespace"
+            : 'SELECT table_name, referenced_table_name FROM information_schema.key_column_usage WHERE table_schema = DATABASE() AND referenced_table_schema = DATABASE()')->fetchAll(\PDO::FETCH_NUM);
+    }
+
+    # Whether the user the shipped migration seeds is still there with its password.
+    public static function defaultAdmin(string $connection): bool
+    {
+        self::connectDB($connection);
+
+        try {
+            $hash = self::$db->prepare("SELECT password FROM users WHERE email = 'admin@localhost.com'")->fetchColumn();
+        } catch (\PDOException) {
+            return false;
+        }
+
+        return is_string($hash) && (password_verify('admin', $hash) || $hash === md5('admin'));
+    }
+
     private static function recursiveScanMigrations($path)
     {
         $files = [];

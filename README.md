@@ -116,6 +116,7 @@ replacement for it.
   - [14.2. Cron Scripts](#142-cron-scripts)
   - [14.3. Updating the Framework](#143-updating-the-framework)
   - [14.4. Tests](#144-tests)
+  - [14.5. Inspect](#145-inspect)
 - [15. API](#15-api)
 - [16. Helper Methods](#16-helper-methods)
 - [17. AutoSSL](#17-autossl)
@@ -2262,6 +2263,10 @@ php terminal db backup
 php terminal db backup --compress
 php terminal db restore
 
+# What is wrong right now (14.5)
+php terminal inspect status               # errors of the last day, waiting migrations, queries in a loop
+php terminal inspect ready                # what to look at before going live
+
 # MongoDB (2.9)
 php terminal mongo status
 php terminal mongo indexes
@@ -2574,6 +2579,10 @@ back.
 - **The table scheme is served from opcache** (§19), which matters from a few dozen tables up, and
   routes with parameters are indexed by their first segment. Nothing to do for either.
 - **New: `php terminal bench web --url=`** tells whether the site itself runs with opcache and enough processes.
+- **New: `php terminal inspect`** (§14.5): recent errors, waiting migrations and a check before going live,
+  with an optional Claude Code mod on top of it.
+- **`db migrate` adds a declared column that is not in the table**, even if it was migrated once: taken out
+  of a migration and put back, it used to be "not changed" or "up to date" and never came.
 - **New: `search()` and the `fulltext` migration flag** (§2, §2.5) for search boxes on large tables.
 - **A new visitor's session is opened once per request**, not twice, and stays open until the end of it.
   Code that calls `session_start()` itself after using `Session` gets PHP's "already active" notice there;
@@ -2723,6 +2732,53 @@ are dropped. The shipped files (`db`, `validator`, `view`, `helpers`, `http`,
 `pgsql`, `mongo` — the last two skip cleanly when no server is configured)
 double as examples — `tests/http.php` boots `php -S` on a free port and
 drives the real sign-in flow, cookies and csrf included, through curl.
+
+---
+
+### 14.5. Inspect
+
+```bash
+php terminal inspect status        # errors of the last day, waiting migrations, queries in a loop
+php terminal inspect error {id}    # one error report as text; `status` prints the ids
+php terminal inspect ready         # what to look at before this goes live
+php terminal inspect map           # the tables, how big they are, what points at what
+```
+
+None of them changes anything. `status` says what the next `db migrate` would do, and names the
+columns it would **drop** apart from the rest. A type or default that differs is only seen for a
+table this machine has migrated before. The queries come from the Profiling module (§19).
+
+`ready` marks each line `ok`, `warn` or `fail`: debug still on, no crypt key, a folder that is not
+writable, migrations not run, the seeded `admin@localhost.com` still signing in with `admin`, the
+welcome page's terminal still routed, `/demo` still routed, routes not cached, profiling recording
+every request, recent errors.
+
+`status`, `ready` and `map` take `--json`: one line that starts with `json:`.
+
+#### The Claude Code mod
+
+`.claude/mods/zframework/` puts the same beside the chat for a developer who works with Claude Code:
+
+- **a row above the prompt** when there is an error, a waiting migration or a query in a loop, and
+  nothing otherwise;
+- **`/zf`**, a panel: *Fix* hands an error to Claude with its report, *Migrate* runs the migration, and
+  asks once more when a column would go;
+- **`/zf-city`**, the database as a city. A table is a building as tall as its rows, lit by its
+  queries; an error is a fire, a query in a loop a traffic jam, a waiting migration a crane;
+- **a guard**: `db migrate --fresh`, `db diff --prune`, `db restore`, `update`, `security key --regen`
+  and a migrate that drops a column are never run by Claude without asking you, and a Laravel habit
+  (`$post->title`, `@csrf`, `->only()`) in a file it just wrote is pointed out to it.
+
+It is not on by itself. The skill asks once whether to install it; by hand, in the project root:
+
+```bash
+claude plugin marketplace add ./.claude/mods --scope local
+claude plugin install zframework@zframework-mods --scope local
+claude plugin uninstall zframework@zframework-mods --scope local     # to remove it
+```
+
+Its language follows `app.lang` (Turkish or English), and `/plugin configure` changes that and the
+`php` it runs.
 
 ---
 

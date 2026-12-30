@@ -489,6 +489,7 @@ php terminal security key --regen        # on a fresh install
 php terminal db migrate --seed
 php terminal route cache                 # closure routes keep only their own file live
 php terminal cache clear views
+php terminal inspect ready               # what is still not fit for a visitor
 ```
 - `config/framework.php` → `'debug' => false`, `'force-https' => true`, `'x-powered-by' => false`
 - `config/framework.php` → `view.caching = true`, `view.minify = true`, `route.caching = true`
