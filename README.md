@@ -2544,6 +2544,9 @@ back.
 
 ### Upgrading to 3.5.0
 
+- **`php terminal release` packed no file with `rr` in its path.** `.gitignore` lines matched any path containing them, and
+  `rr` (the RoadRunner binary) is in `error_handlers`, `errors` and `ErrorLog`. Those files have not been in a release since
+  3.2; make one with `--date=2026-07-01` to send them. Patterns are now read the way git reads them.
 - **Pagination links no longer list every page.** The shipped view shows them all up to 15 pages and
   `1 ... 48 49 [50] 51 52 ... 414` beyond; a million rows used to print 7 MB of links. Views of your own, and a
   `layouts/pagination/default.php` without the `'dot'` branch, still get the whole list.

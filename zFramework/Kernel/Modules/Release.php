@@ -89,10 +89,29 @@ class Release
         file_put_contents2(self::$cache . "/$release_name.json", json_encode(['last' => time()], JSON_UNESCAPED_UNICODE));
     }
 
+    /**
+     * Whether a file stays out of the release, read the way git reads .gitignore: a
+     * pattern with a slash is a path from the root, one without is the name of a file
+     * or a directory anywhere. A pattern used to match any path containing it - `rr`
+     * kept every `error_handlers` and `errors` file out, and nothing said so.
+     */
     private static function isIgnored($path)
     {
-        $path = str_replace([BASE_PATH . DIRECTORY_SEPARATOR, '/'], ['', DIRECTORY_SEPARATOR], $path);
-        foreach (self::$ignored as $pattern) if (strstr($path, str_replace(['**', '/'], ['*', DIRECTORY_SEPARATOR], $pattern))) return true;
+        $path  = substr(str_replace('\\', '/', $path), strlen(rtrim(str_replace('\\', '/', BASE_PATH), '/')) + 1);
+        $names = explode('/', $path);
+
+        foreach (self::$ignored as $pattern) {
+            if ($pattern[0] === '!') continue;
+
+            $rooted  = str_contains(rtrim($pattern, '/'), '/');
+            $pattern = str_replace('**', '*', trim($pattern, '/'));
+            $reached = '';
+            foreach ($names as $name) {
+                $reached .= ($reached === '' ? '' : '/') . $name;
+                if (fnmatch($pattern, $rooted ? $reached : $name)) return true;
+            }
+        }
+
         return false;
     }
 
