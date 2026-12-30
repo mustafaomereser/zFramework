@@ -92,7 +92,8 @@ class Inspect
         $file = ERROR_LOG_DIR . '/' . basename((string) @Terminal::$commands[2]);
         if (!@Terminal::$commands[2] || !is_file($file)) return Terminal::text('[color=red]No such report. `php terminal inspect status` lists them.[/color]');
 
-        echo self::reportText($file) . PHP_EOL;
+        [$count, $last] = self::counted($file);
+        echo self::reportText($file) . PHP_EOL . ($count > 1 ? "\nHappened $count times, last $last.\n" : '');
     }
 
     /**
@@ -162,8 +163,8 @@ class Inspect
             $error = self::report($file);
             $key   = $error['class'] . '|' . $error['where'] . '|' . preg_replace('/\d+/', '#', $error['message']);
 
-            if (isset($errors[$key])) $errors[$key]['count']++;
-            elseif (count($errors) < self::ERRORS) $errors[$key] = ['id' => basename($file), 'at' => $at] + $error + ['count' => 1];
+            if (isset($errors[$key])) $errors[$key]['count'] += $error['count'];
+            elseif (count($errors) < self::ERRORS) $errors[$key] = ['id' => basename($file), 'at' => $at] + $error;
         }
 
         return array_values($errors);
@@ -175,10 +176,10 @@ class Inspect
     private static function report(string $file): array
     {
         if (str_ends_with($file, '.txt')) {
-            $text = trim((string) @file_get_contents($file));
+            $text = self::reportText($file);
             preg_match('/FATAL (.*) in (.+?):(\d+) \((.*)\)$/s', $text, $m);
 
-            return ['class' => 'Fatal error', 'message' => mb_strimwidth($m[1] ?? $text, 0, 300, '…'), 'url' => $m[4] ?? '', 'where' => isset($m[2]) ? self::relative($m[2]) . ':' . $m[3] : '', 'sql' => ''];
+            return ['class' => 'Fatal error', 'message' => mb_strimwidth($m[1] ?? $text, 0, 300, '…'), 'url' => $m[4] ?? '', 'where' => isset($m[2]) ? self::relative($m[2]) . ':' . $m[3] : '', 'sql' => '', 'count' => self::counted($file)[0]];
         }
 
         # The report opens with its own summary in a comment, see render/html.php.
@@ -201,7 +202,17 @@ class Inspect
             'url'     => $summary['url'] ?? '',
             'where'   => $where,
             'sql'     => mb_strimwidth($sql, 0, 300, '…'),
+            'count'   => self::counted($file)[0],
         ];
+    }
+
+    /**
+     * How often a report happened, and when last.
+     */
+    private static function counted(string $file): array
+    {
+        require_once FRAMEWORK_PATH . '/modules/error_handlers/once.php';
+        return errorReportCount($file);
     }
 
     /**
@@ -210,7 +221,7 @@ class Inspect
     private static function reportText(string $file): string
     {
         $html = (string) @file_get_contents($file);
-        if (str_ends_with($file, '.txt')) return trim($html);
+        if (str_ends_with($file, '.txt')) return trim((string) preg_replace('/^<!--zfn:.*-->$/m', '', $html));
 
         $start = strrpos($html, '<pre id="as-text" hidden>');
         if ($start === false) return '';

@@ -16,6 +16,7 @@ use zFramework\modules\error_handlers\Report;
 
 require_once __DIR__ . '/Highlighter.php';
 require_once __DIR__ . '/Report.php';
+require_once __DIR__ . '/once.php';
 
 /**
  * @param \Throwable|array $data
@@ -39,9 +40,16 @@ function errorHandlerRender($data): string
     # The cli that is a terminal, not the cli that is a worker.
     $terminal = PHP_SAPI === 'cli' && !defined('ZF_WORKER');
 
-    $report = Report::build($data);
+    $thrown = Report::throwable($data);
     $debug  = Config::debug();
     $render = fn(string $format) => include __DIR__ . "/render/$format.php";
+
+    # Gathered when something is going to show it. An error that is in error_logs/
+    # already, with nobody to show it to, is only counted.
+    $report = null;
+    $gather = function () use (&$report, $thrown): array {
+        return $report ??= Report::build($thrown);
+    };
 
     # A failed request is a 500 whatever it was going to be - a browser, a
     # monitor and a cache all read a 200 as success. Something may have chosen
@@ -58,34 +66,39 @@ function errorHandlerRender($data): string
     # cli, and the text report has to be on the screen before it does.
     if ($debug) {
         if ($terminal) {
-            echo $render('text')($report, true);
+            echo $render('text')($gather(), true);
         } elseif (Http::wantsJson()) {
             \zFramework\Core\Facades\Response::header('Content-Type', 'application/json; charset=utf-8');
-            echo $render('json')($report, true);
+            echo $render('json')($gather(), true);
         } else {
             \zFramework\Core\Facades\Response::header('Content-Type', 'text/html; charset=utf-8');
-            echo $html = $render('html')($report);
+            echo $html = $render('html')($gather());
         }
     }
 
     if (Report::setting('logging') ?? true) {
-        $html ??= $render('html')($report);
+        $path = errorReportOnce(Report::place($thrown), Report::said($thrown), function () use (&$html, $render, $gather, $thrown): string {
+            $html ??= $render('html')($gather());
 
-        # Second, random suffix, exception class: sortable, collision-free, and
-        # readable in a directory listing without opening anything.
-        $path = ERROR_LOG_DIR . '/' . date('Y-m-d-H-i-s') . '-' . bin2hex(random_bytes(3)) . '-' . str_replace('\\', '.', $report['class']) . '.html';
-        file_put_contents2($path, $html);
+            # Second, random suffix, exception class: sortable, collision-free, and
+            # readable in a directory listing without opening anything.
+            $path = ERROR_LOG_DIR . '/' . date('Y-m-d-H-i-s') . '-' . bin2hex(random_bytes(3)) . '-' . str_replace('\\', '.', get_class($thrown)) . '.html';
+            file_put_contents2($path, $html);
+            return $path;
+        });
 
         # Before the callback: the shipped one dies under the cli.
         pruneErrorLogs();
 
-        if (is_callable($callback = Report::setting('callback'))) $callback($path, $html);
+        # Every time, also for one that was only counted: it gets the report that is
+        # there, with the count in it.
+        if (is_callable($callback = Report::setting('callback'))) $callback($path, $html ?? (string) @file_get_contents($path));
     }
 
     # One line to a stream a log collector can read. The HTML files above are
     # unbeatable while debugging one machine and useless across several.
     if ($stream = Report::setting('stream')) {
-        $summary = sprintf('[zFramework] %s: %s in %s:%s', $report['class'], $report['message'], $report['file'], $report['line']);
+        $summary = sprintf('[zFramework] %s: %s in %s:%s', get_class($thrown), $thrown->getMessage(), $thrown->getFile(), $thrown->getLine());
         match ($stream) {
             'syslog' => syslog(LOG_ERR, $summary),
             'stderr' => @file_put_contents('php://stderr', $summary . PHP_EOL),
@@ -96,7 +109,7 @@ function errorHandlerRender($data): string
     # Production: the visitor learns that something failed and nothing else.
     if (!$debug) {
         $status = max(500, (int) http_response_code());
-        if (Http::wantsJson()) throw new ResponseSignal($status, ['Content-Type' => 'application/json; charset=utf-8'], $render('json')($report, false));
+        if (Http::wantsJson()) throw new ResponseSignal($status, ['Content-Type' => 'application/json; charset=utf-8'], $render('json')([], false));
         abort($status, 'An unexpected error occurred. It has been reported; if it persists, contact the administrator.');
     }
 
@@ -128,5 +141,9 @@ function pruneErrorLogs(): void
     $cutoff = time() - ($days * 86400);
 
     foreach (glob(ERROR_LOG_DIR . '/*.{html,fatal.txt}', GLOB_BRACE) ?: [] as $old)
+        if ((int) @filemtime($old) < $cutoff) @unlink($old);
+
+    # Touched by every error they count, like the reports themselves.
+    foreach (glob(ERROR_LOG_DIR . '/.seen/*') ?: [] as $old)
         if ((int) @filemtime($old) < $cutoff) @unlink($old);
 }

@@ -90,7 +90,14 @@ register_shutdown_function(function () {
     try {
         if (defined('ERROR_LOG_DIR')) {
             @mkdir(ERROR_LOG_DIR, 0755, true);
-            @file_put_contents(ERROR_LOG_DIR . '/' . date('Y-m-d-H-i-s') . '-' . substr(md5($summary), 0, 6) . '.fatal.txt', $summary . PHP_EOL, FILE_APPEND);
+
+            # The same one again is counted on the file it has; see once.php.
+            require_once FRAMEWORK_PATH . '/modules/error_handlers/once.php';
+            errorReportOnce("fatal {$error['file']}:{$error['line']}", $error['message'], function () use ($summary) {
+                $path = ERROR_LOG_DIR . '/' . date('Y-m-d-H-i-s') . '-' . substr(md5($summary), 0, 6) . '.fatal.txt';
+                @file_put_contents($path, "$summary\n" . errorReportCounter(1) . "\n");
+                return $path;
+            });
         }
     } catch (\Throwable) {
     }

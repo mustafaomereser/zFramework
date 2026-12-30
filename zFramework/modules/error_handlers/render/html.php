@@ -121,7 +121,7 @@ return (function (array $report): string {
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
 
     ob_start();
-    echo '<!--zf:' . $summary . "-->\n";
+    echo '<!--zf:' . $summary . "-->\n" . errorReportCounter(1) . "\n";
 ?>
 <!DOCTYPE html>
 <html lang="en">

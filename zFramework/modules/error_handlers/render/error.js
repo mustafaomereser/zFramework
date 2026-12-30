@@ -17,6 +17,14 @@
     try { var saved = localStorage.getItem('zf-error-theme'); if (saved) setTheme(saved); } catch (e) {}
     document.getElementById('theme').addEventListener('click', toggleTheme);
 
+    // ── how often ─────────────────────────────────────────
+    // The second comment of the file: the count is written over in place each time
+    // the same error comes back, see once.php.
+    for (var n = document.firstChild; n; n = n.nextSibling) {
+        var seen = n.nodeType === 8 && /^zfn:0*(\d+) (.+)$/.exec(n.data);
+        if (seen && seen[1] > 1) document.querySelector('.top .when').textContent += ' · happened ' + seen[1] + ' times, last ' + seen[2];
+    }
+
     // ── exception chain ───────────────────────────────────
     var chains = document.querySelectorAll('[data-chain]');
     function showChain(i) {

@@ -25,6 +25,7 @@ return [
      * Errors.
      *
      * logging    Write each report as a self-contained HTML page under error_logs/.
+     *            The same error again is counted on the page it already has.
      * keep_days  How long one is kept. Each is a whole rendered page and nothing
      *            used to remove them, so a site failing quietly for a year kept a
      *            year of them. The sweep runs only on a request that already failed,
@@ -40,7 +41,8 @@ return [
      *            everywhere: request data, session, cookies, headers, $_SERVER,
      *            frame arguments. ['password', 'card'] if a policy asks for it.
      * previous   How many earlier reports the page links to. 0 for none.
-     * callback   Runs after a report is written, with its path and the HTML.
+     * callback   Runs for every error, with the path and the HTML of its report -
+     *            also when that report was there and only counted.
      *
      * The page itself is shown only while debug is on; a visitor gets a plain
      * 500 otherwise, and the report still goes to disk.

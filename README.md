@@ -2587,6 +2587,8 @@ back.
   background green.
 - **With `debug` off, a database that is down answers 503** with `Retry-After`, as it did with debug on; it was
   a 500, which a load balancer does not read as "come back later".
+- **The same error again is counted on the report it has** instead of writing another one: a page failing
+  for everyone wrote 160 MB in four seconds. `error.callback` still runs every time, with that report.
 - **New: `search()` and the `fulltext` migration flag** (§2, §2.5) for search boxes on large tables.
 - **A new visitor's session is opened once per request**, not twice, and stays open until the end of it.
   Code that calls `session_start()` itself after using `Session` gets PHP's "already active" notice there;
@@ -3204,6 +3206,12 @@ swept, at most once an hour, only on a request that already failed), `stream` fo
 one-line summary to `error_log` / `stderr` / `syslog`, `mask`, `previous` and `callback`.
 Reports are named `Y-m-d-H-i-s-<hex>-<ExceptionClass>.html` and open on their own — no
 fonts or scripts fetched from anywhere.
+
+**The same error is one report.** Thrown on the same line, reached the same way and saying the
+same, it is counted on the page it has ("happened 214 times, last ..."), which keeps the request,
+the arguments and the user of the first time. Another message is another report, up to 100 for one
+place in the code; after that the newest is counted. `error.callback` and `error.stream` still run
+for every one, so a callback that sends mail sends one per failed request.
 
 ### config/framework.php — the `view` key
 

@@ -45,10 +45,7 @@ class Report
      */
     public static function build(\Throwable|array $thrown): array
     {
-        if (is_array($thrown)) {
-            $values = array_values($thrown);
-            $thrown = new \ErrorException((string) ($values[0] ?? 'Unknown error'), (int) ($values[2] ?? 0), E_ERROR, (string) ($values[3] ?? '?'), (int) ($values[4] ?? 0));
-        }
+        $thrown = self::throwable($thrown);
 
         $chain = [];
         for ($e = $thrown; $e !== null; $e = $e->getPrevious()) $chain[] = self::exception($e);
@@ -81,6 +78,50 @@ class Report
             ],
             'previous' => self::previousReports(),
         ];
+    }
+
+    /**
+     * @param \Throwable|array $thrown A Throwable, or the (array) cast of one that older callers pass.
+     * @return \Throwable
+     */
+    public static function throwable(\Throwable|array $thrown): \Throwable
+    {
+        if (!is_array($thrown)) return $thrown;
+
+        $values = array_values($thrown);
+        return new \ErrorException((string) ($values[0] ?? 'Unknown error'), (int) ($values[2] ?? 0), E_ERROR, (string) ($values[3] ?? '?'), (int) ($values[4] ?? 0));
+    }
+
+    /**
+     * Where an exception came from, as one string: what was thrown, on which line,
+     * through which calls - and the same for what caused it. Not what it said.
+     *
+     * @param \Throwable $thrown
+     * @return string
+     */
+    public static function place(\Throwable $thrown): string
+    {
+        $place = '';
+        for ($e = $thrown; $e !== null; $e = $e->getPrevious()) {
+            $place .= get_class($e) . '|' . $e->getCode() . '|' . $e->getFile() . ':' . $e->getLine() . "\n";
+            foreach ($e->getTrace() as $call) $place .= ($call['file'] ?? '') . ':' . ($call['line'] ?? '') . ' ' . ($call['class'] ?? '') . $call['function'] . "\n";
+        }
+
+        return $place;
+    }
+
+    /**
+     * What an exception said, with what caused it.
+     *
+     * @param \Throwable $thrown
+     * @return string
+     */
+    public static function said(\Throwable $thrown): string
+    {
+        $said = '';
+        for ($e = $thrown; $e !== null; $e = $e->getPrevious()) $said .= $e->getMessage() . "\n";
+
+        return $said;
     }
 
     /**

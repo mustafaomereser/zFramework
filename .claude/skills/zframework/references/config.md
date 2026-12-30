@@ -50,13 +50,13 @@ commit it, never hand-write it.
 'force-https'  => false,       // redirect http → https; decided in bootstrap before anything runs
 'x-powered-by' => true,        // false hides `X-Powered-By: zFramework vX.Y.Z`
 'error' => [
-    'logging'   => true,     // a self-contained HTML report per error under error_logs/
+    'logging'   => true,     // a self-contained HTML report per error under error_logs/; the same one again is counted on it
     'keep_days' => 14,       // how long one is kept; 0 keeps everything
     'stream'    => false,    // false | 'error_log' | 'stderr' | 'syslog' — one-line summary
     'mask'      => [],       // key names shown as •••••• — empty means nothing is hidden;
                              //   substring match on the key, everywhere in the report
     'previous'  => 10,       // earlier reports the page links to
-    'callback'  => [App\Services\ErrorLog::class, 'handle'],   // ErrorLog::handle(string $path, string $html) after the report is written;
+    'callback'  => [App\Services\ErrorLog::class, 'handle'],   // ErrorLog::handle(string $path, string $html) for every error, also one only counted on its report;
                              //   the shipped one dies on CLI (not ZF_WORKER) printing the path - add Slack/Sentry/mail there
 ],
 'trusted-proxies' => ['127.0.0.1', '::1'],   // ip() and host() (scheme/host for asset()/route()) read forwarded headers only from these. Default: the machine itself - ngrok, a local nginx. Production: the real proxy; [] when served directly.

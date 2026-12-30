@@ -12,6 +12,9 @@ use zFramework\Kernel\Terminal;
  * the visitor has been answered. Loaded only then - nothing here costs a
  * request that does not fail.
  *
+ * It runs for every error, also for one that is on disk already and was only
+ * counted there: a page that fails for everyone calls it once per visitor.
+ *
  * This is the place for "tell someone": a Slack webhook, Sentry, a mail to
  * the on-call address. Keep it short and never let it throw - an exception
  * from here would be reported as a second error on top of the first.

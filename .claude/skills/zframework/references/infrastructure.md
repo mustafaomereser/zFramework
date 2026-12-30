@@ -734,6 +734,11 @@ way; read its lines or `--json` (`state`: ok, warn, fail). The Claude Code mod i
   more than one machine serves the site. `error.keep_days` (14) sweeps old reports - only on
   a request that already failed, and at most once an hour; 0 keeps everything. The block
   used to live in `config/app.php` and is still read from there.
+- **The same error again is one report with a count**, not another file (`once.php`): same class,
+  code, line and calls, same message. The page holds the request of the **first** time; its second
+  line, `<!--zfn:0000000214 <last>-->`, is written over in place, and `inspect status` / `inspect
+  error` read it. A different message is its own report, 100 per place at most. `error.callback`
+  and `error.stream` run every time, so throttle inside the callback if it mails.
 - `suggestions/<code>.php` is included into the page for a matching exception code (1000,
   1001, 42S02 ship) — arbitrary PHP behind the debug gate, by design.
 - **A fatal is reported too, by a shutdown handler, not by `errorHandler()`.** Running out of

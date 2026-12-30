@@ -11,6 +11,7 @@ $port   = random_int(8700, 8799);
 $router = tempnam(sys_get_temp_dir(), 'zfprod');
 $log    = tempnam(sys_get_temp_dir(), 'zfprod');
 $before = glob(ERROR_LOG_DIR . '/*') ?: [];
+$seen   = glob(ERROR_LOG_DIR . '/.seen/*') ?: [];
 
 file_put_contents($router, '<?php
 define("PUBLIC_DIR", ' . var_export(BASE_PATH . '/public_html', true) . ');
@@ -21,6 +22,10 @@ $GLOBALS["framework_config"]["route"]["caching"] = false;
 $GLOBALS["databases"]["connections"] = ["local" => ["mysql:host=127.0.0.1;port=1;dbname=x", "x", "x", "options" => [[PDO::ATTR_TIMEOUT, 1], [PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION]]]];
 zFramework\Core\Route::get("/zf-test-db", fn() => (new App\Models\User)->first());
 zFramework\Core\Route::get("/zf-test-boom", function () { zFramework\Core\Facades\Session::set("zf-test", 1); throw new RuntimeException("zf-test-boom"); });
+$GLOBALS["framework_config"]["error"] = ["logging" => true, "callback" => ZfTestTold::class . "::add"];
+class ZfTestTold { static function add($path, $html) { file_put_contents(__FILE__ . ".told", basename($path) . " " . strlen($html) . "\n", FILE_APPEND); } }
+zFramework\Core\Route::get("/zf-test-said", fn() => throw new RuntimeException("zf-test-said " . $_GET["n"]));
+zFramework\Core\Route::get("/zf-test-fatal", function () { $x = str_repeat("zf-test-", 1 << 30); });
 zFramework\Core\Route::get("/zf-test-throw", fn() => throw new RuntimeException("zf-test-boom"));
 zFramework\Run::begin();
 ');
@@ -34,7 +39,7 @@ $srv = @proc_open(
     ['bypass_shell' => true]
 );
 
-Test::cleanup(function () use ($srv, $router, $log, $before) {
+Test::cleanup(function () use ($srv, $router, $log, $before, $seen) {
     if (is_resource($srv)) {
         $pid = proc_get_status($srv)['pid'] ?? null;
         if (PHP_OS_FAMILY === 'Windows' && $pid) exec("taskkill /F /T /PID $pid >NUL 2>&1");
@@ -43,9 +48,13 @@ Test::cleanup(function () use ($srv, $router, $log, $before) {
     }
     foreach (array_diff(glob(ERROR_LOG_DIR . '/*') ?: [], $before) as $file)
         if (preg_match('/zf-test-/', (string) @file_get_contents($file))) @unlink($file);
+    foreach (array_diff(glob(ERROR_LOG_DIR . '/.seen/*') ?: [], $seen) as $file) @unlink($file);
     @unlink($router);
+    @unlink("$router.told");
     @unlink($log);
 });
+
+require_once FRAMEWORK_PATH . '/modules/error_handlers/once.php';
 
 $request = function (string $path, array $headers = []) use ($port): array {
     $ch = curl_init("http://127.0.0.1:$port$path");
@@ -84,4 +93,52 @@ test('an exception is a bare 500, and the session it touched still gets its cook
     [$code, , $body] = $request('/zf-test-throw', ['Cookie: PHPSESSID=' . str_repeat('a', 32)]);
     same(500, $code);
     falsy(str_contains($body, 'Warning'), $body);
+});
+
+$reports = fn(string $holding) => array_values(array_filter(array_diff(glob(ERROR_LOG_DIR . '/*') ?: [], $before), fn($file) => str_contains(strtok((string) file_get_contents($file), "\n"), $holding)));
+
+test('the same error again is one report with a count, and is told every time', function () use ($request, $reports, $router) {
+    @unlink("$router.told");
+    for ($i = 0; $i < 5; $i++) same(500, $request('/zf-test-said?n=one')[0]);
+    same(500, $request('/zf-test-said?n=two')[0]);
+
+    same(1, count($one = $reports('zf-test-said one')));
+    same(1, count($reports('zf-test-said two')), 'another message is another report');
+    same(5, errorReportCount($one[0])[0]);
+
+    $told = file("$router.told", FILE_IGNORE_NEW_LINES);
+    same(6, count($told), 'a notification for each');
+    foreach ($told as $line) truthy((int) explode(' ', $line)[1] > 10000, "the report goes with it: $line");
+
+    # Written over in place: still a whole page.
+    $html = file_get_contents($one[0]);
+    truthy(str_starts_with($html, '<!--zf:{') && str_ends_with(rtrim($html), '</html>'));
+
+    # Deleted by hand, it is a first one again.
+    unlink($one[0]);
+    $request('/zf-test-said?n=one');
+    same(1, errorReportCount($reports('zf-test-said one')[0])[0]);
+});
+
+test('a fatal is counted as well', function () use ($request, $reports) {
+    for ($i = 0; $i < 3; $i++) $request('/zf-test-fatal');
+    $files = array_values(array_filter($reports('zf-test-fatal'), fn($file) => str_ends_with($file, '.fatal.txt')));
+    same(1, count($files));
+    same(3, errorReportCount($files[0])[0]);
+});
+
+test('one place keeps so many different messages, then counts the newest', function () {
+    $written = [];
+    $write   = function () use (&$written) {
+        $written[] = $path = ERROR_LOG_DIR . '/zf-test-limit-' . count($written) . '.txt';
+        file_put_contents($path, "zf-test-limit\n" . errorReportCounter(1) . "\n");
+        return $path;
+    };
+    for ($i = 0; $i < 9; $i++) $last = errorReportOnce('zf-test-limit', "message $i", $write, 4);
+
+    same(4, count($written));
+    same(end($written), $last);
+    same(6, errorReportCount($last)[0]);
+    same(1, errorReportCount($written[0])[0]);
+    @unlink(ERROR_LOG_DIR . '/.seen/' . md5('zf-test-limit'));
 });
