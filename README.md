@@ -3165,7 +3165,7 @@ hides the framework's, `t` flips the theme.
 
 A client that asks for JSON (`X-Requested-With`, or `Accept: application/json`) gets the
 same report as JSON; the terminal gets it as text. **With `debug` off** every shape is a
-500 with one sentence, and the report still goes to `error_logs/` for you.
+500 (503 when the database is down) with one sentence, and the report still goes to `error_logs/` for you.
 
 **Nothing is hidden by default.** A password field or a cookie is as likely as anything
 to be where the problem is - an injection attempt arrives in exactly those fields - and

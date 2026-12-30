@@ -25,7 +25,7 @@ zFramework\Core\Route::get("/zf-test-boom", function () { zFramework\Core\Facade
 $GLOBALS["framework_config"]["error"] = ["logging" => true, "callback" => ZfTestTold::class . "::add"];
 class ZfTestTold { static function add($path, $html) { file_put_contents(__FILE__ . ".told", basename($path) . " " . strlen($html) . "\n", FILE_APPEND); } }
 zFramework\Core\Route::get("/zf-test-said", fn() => throw new RuntimeException("zf-test-said " . $_GET["n"]));
-zFramework\Core\Route::get("/zf-test-fatal", function () { $x = str_repeat("zf-test-", 1 << 30); });
+zFramework\Core\Route::get("/zf-test-fatal", function () { ini_set("memory_limit", "64M"); $x = str_repeat("zf-test-", 1 << 24); });
 zFramework\Core\Route::get("/zf-test-throw", fn() => throw new RuntimeException("zf-test-boom"));
 zFramework\Run::begin();
 ');
