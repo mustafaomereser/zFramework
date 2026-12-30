@@ -1513,13 +1513,7 @@ class DB
             'links'          => function ($view = null) use ($page_count, $current_page, $url, $uniqueID) {
                 if (!$view) $view = Config::framework('pagination.default-view') ?? config('app.pagination.default-view');
 
-                $pages = [];
-                for ($x = 1; $x <= $page_count; $x++) $pages[$x] = [
-                    'type'    => 'page',
-                    'page'    => $x,
-                    'current' => $x == $current_page,
-                    'url'     => str_replace("change_page_$uniqueID", $x, $url)
-                ];
+                $pages = \zFramework\Core\Helpers\_Array::pages((int) $page_count, (int) $current_page, $url, "change_page_$uniqueID", $view);
 
                 return view($view, compact('pages', 'page_count', 'current_page', 'url', 'uniqueID'));
             }

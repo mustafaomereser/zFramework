@@ -539,6 +539,10 @@ echo $result['links']();                            // uses framework.pagination
 echo $result['links']('partials.my-pagination');    // custom view
 ```
 
+Up to 15 pages the shipped view lists them all; a longer list is cut to nine entries, `1 ... 48 49 [50] 51 52 ... 414`.
+A view of your own gets every page in `$pages`, as before. A page that never shows the total (load on scroll) does
+not need `paginate()`: `limit($start, $count)->get()` skips its COUNT, which on a large table is the slowest query on the page.
+
 ### Row Access
 
 Every row returned by `get()`, `first()`, `find()`, and `insert()` is a plain PHP
@@ -2537,6 +2541,13 @@ unchanged, and `--rollback` put 3.1.2 back.
 **After updating**, run `composer install` if it said so, and re-check anything the config
 report flagged. If something is wrong, `php terminal update --rollback` puts the previous core
 back.
+
+### Upgrading to 3.5.0
+
+- **Pagination links no longer list every page.** The shipped view shows them all up to 15 pages and
+  `1 ... 48 49 [50] 51 52 ... 414` beyond; a million rows used to print 7 MB of links. Views of your own, and a
+  `layouts/pagination/default.php` without the `'dot'` branch, still get the whole list.
+- **`_Array::paginate()['links']()` draws its arrows.** It never passed the view `$current_page`, `$page_count` and `$url`.
 
 ### Upgrading to 3.4.0
 

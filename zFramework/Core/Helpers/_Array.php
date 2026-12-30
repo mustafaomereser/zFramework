@@ -2,6 +2,8 @@
 
 namespace zFramework\Core\Helpers;
 
+use zFramework\Core\Facades\Config;
+
 class _Array
 {
     /**
@@ -44,66 +46,67 @@ class _Array
 
             'shown'        => "$actual_stop of $items_count",
 
-            'links'        => function (string $view = null) use ($page_count, $current_page, $url, $uniqueID) {
-                if (!$view) $view = config('app.pagination.default-view');
+            'links'        => function (?string $view = null) use ($page_count, $current_page, $url, $uniqueID) {
+                if (!$view) $view = Config::framework('pagination.default-view') ?? config('app.pagination.default-view');
 
-                $pages = [];
-                $dots  = false;
-                if (!$dots) {
-                    for ($x = 1; $x <= $page_count; $x++) {
-                        $pages[$x] = [
-                            'type'    => 'page',
-                            'page'    => $x,
-                            'current' => $x == $current_page,
-                            'url'     => str_replace("change_page_$uniqueID", $x, $url)
-                        ];
-                    }
-                } else {
-                    $shown = 20;
-                    $x      = $current_page - $shown;
-                    if ($x <= 0) $x = 1;
+                $pages = self::pages((int) $page_count, (int) $current_page, $url, "change_page_$uniqueID", $view);
 
-                    $stop   = false;
-                    $finish = false;
-
-                    while (!$stop) {
-                        $pages[] = [
-                            'type'    => 'page',
-                            'page'    => $x,
-                            'current' => $x == $current_page,
-                            'url'     => str_replace("change_page_$uniqueID", $x, $url)
-                        ];
-                        if ($x == $page_count) {
-                            $finish = true;
-                            break;
-                        }
-                        $x++;
-                        if (($shown / 2) + 1 == count($pages)) $stop = true;
-                    }
-
-                    if (!$finish) {
-                        $pages[] = ['type' => 'dot'];
-                        $x += $shown;
-                        if ($x > $page_count) $x = $page_count;
-                        $stop = false;
-                        while (!$stop) {
-                            $pages[] = [
-                                'type'    => 'page',
-                                'page'    => $x,
-                                'current' => $x == $current_page,
-                                'url'     => str_replace("change_page_$uniqueID", $x, $url)
-                            ];
-                            if ($x == $page_count) break;
-
-                            $x++;
-                            if (($shown + 1) == count($pages)) $stop = true;
-                        }
-                    }
-                }
-
-                return view($view, compact('pages'));
+                return view($view, compact('pages', 'page_count', 'current_page', 'url', 'uniqueID'));
             }
         ];
+    }
+
+    /**
+     * Up to this many pages the strip shows them all.
+     */
+    private const PAGES_ALL = 15;
+
+    /**
+     * What a pagination view gets as $pages, for every paginate() there is.
+     *
+     * A long strip is cut to nine entries - 1 ... 48 49 [50] 51 52 ... 414 - since
+     * a million rows wrote 7 MB of links. Nine wherever the current page is, so the
+     * strip does not jump about, and a gap never stands for a single page.
+     *
+     * Only for the shipped view, and only while it draws gaps: any other view was
+     * written against the whole list and may be picking its own pages out of it.
+     *
+     * @param int    $count   How many pages there are.
+     * @param int    $current
+     * @param string $url     With $mark where the page number goes.
+     * @param string $mark
+     * @param string $view    The view that will draw them.
+     * @return array Pages keyed by their number, gaps by the first page they hide.
+     */
+    public static function pages(int $count, int $current, string $url, string $mark, string $view): array
+    {
+        $page = fn(int $x) => ['type' => 'page', 'page' => $x, 'current' => $x === $current, 'url' => str_replace($mark, (string) $x, $url)];
+        $from = 1;
+        $to   = $count;
+
+        if ($count > self::PAGES_ALL && self::drawsGaps($view)) {
+            if ($current <= 5) $to = 7;
+            elseif ($current >= $count - 4) $from = $count - 6;
+            else [$from, $to] = [$current - 2, $current + 2];
+        }
+
+        $pages = [];
+        if ($from > 1) $pages = [1 => $page(1), 2 => ['type' => 'dot']];
+        for ($x = $from; $x <= $to; $x++) $pages[$x] = $page($x);
+        if ($to < $count) $pages += [$to + 1 => ['type' => 'dot'], $count => $page($count)];
+
+        return $pages;
+    }
+
+    /**
+     * Whether a view is the shipped one and still handles a 'dot' entry - the file
+     * belongs to the application, which may have rewritten it.
+     */
+    private static function drawsGaps(string $view): bool
+    {
+        if ($view !== 'layouts.pagination.default') return false;
+
+        return str_contains((string) @file_get_contents(BASE_PATH . '/resource/views/layouts/pagination/default.php'), "'dot'");
     }
 
     /**

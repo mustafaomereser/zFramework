@@ -198,3 +198,45 @@ test('Defer closes the connection under LiteSpeed too, before the jobs run', fun
 
     same(['released', 'job'], $GLOBALS['zf_defer_order'], 'checking fastcgi_finish_request() alone kept LiteSpeed visitors waiting for the job');
 });
+
+test('a pagination strip is short, steady and hides no single page', function () {
+    $pages = fn(int $count, int $current, string $view = 'layouts.pagination.default') => \zFramework\Core\Helpers\_Array::pages($count, $current, '?page=MARK&q=1', 'MARK', $view);
+    $draw  = fn(array $pages) => implode(' ', array_map(fn($page) => $page['type'] === 'dot' ? '...' : ($page['current'] ? "[$page[page]]" : $page['page']), $pages));
+
+    same('1 ... 48 49 [50] 51 52 ... 414', $draw($pages(414, 50)));
+    same('[1] 2 3 4 5 6 7 ... 414', $draw($pages(414, 1)));
+    same('1 2 3 4 [5] 6 7 ... 414', $draw($pages(414, 5)));
+    same('1 ... 4 5 [6] 7 8 ... 414', $draw($pages(414, 6)));
+    same('1 ... 408 409 [410] 411 412 413 414', $draw($pages(414, 410)));
+    same('?page=49&q=1', $pages(414, 50)[49]['url']);
+
+    for ($count = 0; $count <= 60; $count++) for ($current = 1; $current <= max(1, $count); $current++) {
+        $strip = $pages($count, $current);
+        $shown = array_column(array_filter($strip, fn($page) => $page['type'] === 'page'), 'page');
+
+        if (count($strip) !== ($count > 15 ? 9 : $count)) return same("$count/$current", $draw($strip), 'the strip changed its length');
+        if ($count && (!in_array(1, $shown) || !in_array($count, $shown) || !in_array($current, $shown))) return same("$count/$current", $draw($strip), 'first, last or current is missing');
+
+        $last = 0;
+        foreach ($strip as $key => $page) {
+            if ($page['type'] === 'dot') { $gap = true; continue; }
+            if ($key !== $page['page'] || ($page['page'] - $last > 1) !== isset($gap) || (isset($gap) && $page['page'] - $last < 3)) return same("$count/$current", $draw($strip), 'a gap is wrong');
+            $last = $page['page'];
+            unset($gap);
+        }
+    }
+
+    same(range(1, 414), array_column($pages(414, 50, 'app.my-pagination'), 'page'), 'a view of your own still gets the whole list');
+});
+
+test('an array pages through the shipped view like a table does', function () {
+    \zFramework\Run::bootViews();
+    $_REQUEST['page'] = $_GET['page'] = 50;
+    $html = \zFramework\Core\Helpers\_Array::paginate(range(1, 8280))['links']();
+    unset($_REQUEST['page'], $_GET['page']);
+
+    same(11, substr_count($html, 'page-link'), 'four arrows and seven pages');
+    same(2, substr_count($html, '...'));
+    contains('page=414', $html);
+    same(false, str_contains($html, 'Warning'));
+});

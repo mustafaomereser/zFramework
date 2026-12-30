@@ -347,3 +347,7 @@ from the cache-hit branch of `render()` too).
 <?= $posts['links']() ?>                        <!-- framework.php: pagination.default-view -->
 <?= $posts['links']('app.layouts.pagination') ?> <!-- per-call override -->
 ```
+
+The shipped view gets a short `$pages` past 15 pages: `1 ... 48 49 [50] 51 52 ... 414`, a gap being
+`['type' => 'dot']` with no `url`. Any other view gets every page, so on a large table cut the list
+there. Load-on-scroll needs no total: use `limit($start, $count)->get()`, not `paginate()` - it saves the COUNT.
