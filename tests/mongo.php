@@ -388,3 +388,80 @@ test('review fixes: guarded FK eager, empty select keeps the guard, aggregate ho
     $rows = $model->where('title', 'first')->get();
     falsy(array_key_exists('comments', $rows[0]), 'a relation queued for an empty result must not leak into the next query');
 });
+
+test('IS NULL, NOT IN, LIKE and an _id list', function () {
+    $where = fn() => new ZfMongoPost;
+    $where()->insert(['title' => 'a.b (c)', 'gone' => null]);
+    $where()->insert(['title' => 'aXb', 'gone' => 'x']);
+
+    same(1, $where()->where('gone', 'IS NOT NULL', null)->count());
+    same($where()->count() - 1, $where()->where('gone', 'IS NULL', null)->count(), 'a missing field is null too');
+    same(1, $where()->where('title', 'LIKE', '%A.B (%')->count(), 'the dot and the bracket are text');
+
+    $ids = array_column($where()->whereIn('title', ['a.b (c)', 'aXb'])->get(), '_id');
+    same(2, $where()->where('_id', 'IN', $ids)->count(), 'hex strings in a list are ids as well');
+    same($where()->count() - 2, $where()->where('_id', 'NOT IN', $ids)->count());
+    same(2, $where()->whereIn('_id', $ids)->delete());
+});
+
+test('an int _id and a date', function () {
+    $at = new \MongoDB\BSON\UTCDateTime(1700000000000);
+    same(42, (new ZfMongoPost)->insert(['_id' => 42, 'title' => 'int', 'at' => $at])['_id']);
+    same('int', (new ZfMongoPost)->find(42)['title'] ?? null);
+    same(null, (new ZfMongoPost)->find('42'), 'the type is part of the value');
+    same(1, (new ZfMongoPost)->where('at', '<=', $at)->count());
+    same(1, (new ZfMongoPost)->where('_id', 42)->delete());
+});
+
+class ZfMongoUpdateObserver extends Observer
+{
+    public function onupdate(array $sets)
+    {
+        $GLOBALS['zf_mongo_observer'][] = 'onupdate';
+        return ['seen' => true] + $sets;
+    }
+    public function onupdated(array $a = [])
+    {
+        $GLOBALS['zf_mongo_observer'][] = 'onupdated';
+    }
+}
+
+class ZfMongoObservedPost extends ZfMongoPost
+{
+    public $observe = ZfMongoUpdateObserver::class;
+}
+
+test('the update hooks run, onupdated only when something changed', function () {
+    (new ZfMongoPost)->insert(['title' => 'watched']);
+    $GLOBALS['zf_mongo_observer'] = [];
+    same(1, (new ZfMongoObservedPost)->where('title', 'watched')->update(['n' => 1]));
+    same(['onupdate', 'onupdated'], $GLOBALS['zf_mongo_observer']);
+    same(true, (new ZfMongoPost)->where('title', 'watched')->first()['seen'] ?? null);
+
+    $GLOBALS['zf_mongo_observer'] = [];
+    same(0, (new ZfMongoObservedPost)->where('title', 'nobody')->update(['n' => 1]));
+    same(['onupdate'], $GLOBALS['zf_mongo_observer']);
+    (new ZfMongoPost)->where('title', 'watched')->delete();
+});
+
+test('mongo indexes goes to the model\'s own connection and database, twice without a complaint', function () {
+    $first    = array_key_first($GLOBALS['databases']['mongo']);
+    $database = Test::table('second_db');
+    $GLOBALS['databases']['mongo']['zf_second'] = ['uri' => $GLOBALS['databases']['mongo'][$first]['uri'], 'database' => $database];
+    $drop = fn() => Mongo::command(['dropDatabase' => 1], $database);
+    $stub = base_path('App/Models/ZfTestMongoSecondStub.php');
+    Test::cleanup(function () use ($stub, $drop) {
+        @unlink($stub);
+        $drop();
+    });
+    file_put_contents($stub, '<?php namespace App\Models; class ZfTestMongoSecondStub extends \zFramework\Core\Abstracts\MongoModel { public $collection = "things"; public $connection = "zf_second"; public function indexes(): array { return [["key" => ["at" => -1]]]; } }');
+
+    \zFramework\Kernel\Terminal::$terminate = true;
+    foreach ([1, 2] as $run) {
+        ob_start();
+        \zFramework\Kernel\Terminal::begin('mongo indexes');
+        falsy(str_contains(ob_get_clean(), 'failed'), "run $run");
+    }
+    @unlink($stub);
+    contains('at_-1', array_column(Mongo::command(['listIndexes' => 'things'], $database), 'name'));
+});

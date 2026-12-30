@@ -198,7 +198,8 @@ class Mongo
 
     /**
      * AND condition. Two arguments mean equals; the operator set mirrors the
-     * SQL side: = != > >= < <= LIKE (case-insensitive substring) IN NOT IN.
+     * SQL side: = != > >= < <= LIKE (case-insensitive substring) IN, NOT IN, IS NULL
+     * and IS NOT NULL. A field that is not there is null.
      *
      * @param string $key
      * @param mixed  $a Operator, or the value when only two arguments came.
@@ -671,9 +672,9 @@ class Mongo
      */
     private function condition(string $key, string $operator, mixed $value): array
     {
-        $value = $this->id($key, $value);
+        $value = is_array($value) && in_array(strtoupper(trim($operator)), ['IN', 'NOT IN'], true) ? array_map(fn($v) => $this->id($key, $v), $value) : $this->id($key, $value);
 
-        return match (strtoupper($operator)) {
+        return match (strtoupper(trim($operator))) {
             '='          => [$key => $value],
             '!=', '<>'   => [$key => ['$ne' => $value]],
             '>'          => [$key => ['$gt' => $value]],
@@ -685,6 +686,8 @@ class Mongo
             'LIKE'       => [$key => ['$regex' => preg_quote(trim((string) $value, '%'), '/'), '$options' => 'i']],
             'IN'         => [$key => ['$in' => (array) $value]],
             'NOT IN'     => [$key => ['$nin' => (array) $value]],
+            'IS NULL'     => [$key => null],
+            'IS NOT NULL' => [$key => ['$ne' => null]],
             default      => throw new \Exception("Mongo: unknown operator `$operator`."),
         };
     }

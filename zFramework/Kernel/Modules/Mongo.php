@@ -62,7 +62,7 @@ class Mongo
                 $indexes[$i]['name'] ??= implode('_', array_map(fn($k, $d) => $k . '_' . $d, array_keys($index['key']), $index['key']));
 
             try {
-                MongoFacade::command(['createIndexes' => $model->collection, 'indexes' => $indexes]);
+                MongoFacade::command(['createIndexes' => $model->collection, 'indexes' => $indexes], $model->database ?: null, $model->connection);
                 Terminal::text('[color=green]-> `' . $model->collection . '`[/color] [color=dark-gray]' . count($indexes) . ' index(es): ' . implode(', ', array_column($indexes, 'name')) . '[/color]');
             } catch (\Throwable $e) {
                 Terminal::text('[color=red]-> `' . $model->collection . '` failed: ' . $e->getMessage() . '[/color]');

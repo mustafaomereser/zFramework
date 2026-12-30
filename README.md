@@ -1176,6 +1176,7 @@ The verbs read like the SQL side, rows are arrays, `_id` round-trips as its
 (new Post)->where('level', 'error')->whereOr('level', 'warn')   // OR over the chain, as in SQL
           ->orderBy(['at' => 'DESC'])->limit(20, 10)->get();   // limit(offset, count)
 (new Post)->with('comments', 'author')->get();  // eager: one $in query per relation
+(new Post)->where('gone_at', 'IS NULL', null)->get();   // null, or not there at all; also 'IS NOT NULL'
 (new Post)->orderBy(['at' => 'DESC'])->paginate(20);   // the SQL paginate() array, links closure included
 (new Post)->insert(['title' => 'x']);          // the row back, _id filled in — one round-trip
 (new Post)->where('_id', $id)->updateOrInsert(['title' => 'y']);   // a real upsert, one round-trip
