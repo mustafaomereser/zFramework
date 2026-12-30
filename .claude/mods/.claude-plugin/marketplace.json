@@ -1,0 +1,5 @@
+{
+  "name": "zframework-mods",
+  "owner": { "name": "Mustafa Ömer Eser" },
+  "plugins": [{ "name": "zframework", "source": "./zframework", "description": "Errors, waiting migrations and repeated queries of a zFramework project beside the chat." }]
+}
