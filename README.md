@@ -971,7 +971,7 @@ flowchart TB
         direction LR
         A["migration class<br/>on its connection"] --> B{"table exists,<br/>no --fresh?"}
         B -- "no" --> C["DROP TABLE IF EXISTS ·<br/>CREATE TABLE"]
-        B -- "yes" --> D["collations compared<br/>with $charset"] --> E{"file changed ·<br/>--force · charset<br/>to convert?"}
+        B -- "yes" --> D["collations compared<br/>with $charset"] --> E{"file changed · column<br/>missing · --force ·<br/>charset to convert?"}
         E -- "no" --> UP["up to date,<br/>skipped"]
     end
 

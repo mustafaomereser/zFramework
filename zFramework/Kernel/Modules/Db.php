@@ -794,7 +794,17 @@ class Db
             $convert = !$fresh && $charset && !self::pg() ? self::charsetDrift($table, $charset, $columns, $class::$prefix ?? '', $migrate_convert) : ['columns' => [], 'default' => false];
             if ($convert['pending'] ?? false) $charset_pending++;
 
-            if (!($fresh || $migrate_force || $convert['columns'] || $convert['default']) && strtotime($last_migrate['tables'][$table]['date'] ?? 0) > $last_modify) {
+            $tableColumns = $created ? [] : (self::pg()
+                ? self::$db->prepare('SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = :t', ['t' => $table])->fetchAll(\PDO::FETCH_COLUMN)
+                : self::$db->prepare("DESCRIBE $table")->fetchAll(\PDO::FETCH_COLUMN));
+            $existing = array_flip(array_map('strtolower', $tableColumns));
+
+            # last-migrate.json says what a migrate did, not what is there: a column taken
+            # out of the migration and put back, or a database set up again, was "not
+            # changed" for good and never came.
+            $missing = $fresh ? [] : array_diff_key(array_change_key_case(self::declaredColumns($class, $columns), CASE_LOWER), $existing);
+
+            if (!($fresh || $missing || $migrate_force || $convert['columns'] || $convert['default']) && strtotime($last_migrate['tables'][$table]['date'] ?? 0) > $last_modify) {
                 Terminal::text("\n[color=green]`" . self::$dbname . ".$table` is up to date.[/color]");
                 continue;
             }
@@ -818,9 +828,6 @@ class Db
             # Case-insensitively, as MySQL names columns: `email` renamed to `Email`
             # in the migration is the same column, and comparing bytes put it on the
             # drop list - ADD failed (exists), MODIFY passed, DROP took the data.
-            $tableColumns = $created ? [] : (self::pg()
-                ? self::$db->prepare('SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = :t', ['t' => $table])->fetchAll(\PDO::FETCH_COLUMN)
-                : self::$db->prepare("DESCRIBE $table")->fetchAll(\PDO::FETCH_COLUMN));
             $declared     = array_change_key_case($columns, CASE_LOWER);
             foreach ($tableColumns as $column) if (!isset($declared[strtolower($column)])) $drop_columns[] = $column;
             #
@@ -836,7 +843,7 @@ class Db
             foreach ($columns as $column => $parameters) {
                 $data = $definitions[$column];
 
-                if ($fresh || $migrate_force || isset($convert['columns'][strtolower($column)])) $column_need_update = true;
+                if ($fresh || $migrate_force || isset($missing[strtolower($column)]) || isset($convert['columns'][strtolower($column)])) $column_need_update = true;
                 else $column_need_update = !isset($last_migrate['tables'][$table]['columns'][$column]['data']) || $last_migrate['tables'][$table]['columns'][$column]['data'] != $data;
 
                 $result = ['loop' => true, 'status' => 0];
