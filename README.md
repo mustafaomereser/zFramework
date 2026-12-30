@@ -772,7 +772,10 @@ with()         : SELECT users … + WHERE user_id IN (…) × 2    =  3 queries
 
 An eager loaded relation is replaced by its **value**, so `$user['posts']` is
 the array itself — no `()`. Rows with no match get `[]` for a to-many relation
-and `null` for a to-one.
+and `null` for a to-one. The closure answers a missing to-one with `[]`, so
+`count($row['profile'])` or `$row['profile'] === []` has to change with it.
+The rows are read once, up front: a loop that writes the related table reads
+the old value.
 
 Works with `hasOne`, `hasMany` and `belongsTo`. Pivot, morph and through
 relations stay lazy and keep working through their closure exactly as before,
@@ -2518,8 +2521,9 @@ back.
 
 ### Upgrading to 3.4.0
 
-- **`system_db_collector` has `url` and `connection` columns.** With `queryStore` set to `table`, run `php terminal db migrate`
-  before turning the analyzer back on, or its inserts fail and nothing is recorded.
+- **`system_db_collector` has `url`, `connection`, `request` and `source` columns.** With `queryStore` set to `table`, run `php terminal db migrate`
+  before turning the analyzer back on. Same for `request` and `source`: without them the Queries tab
+  cannot say which line repeats a query. Copy the four into your own copy of the migration.
 - **The query analyzer records on MySQL 8.** It asked for a JSON form of `EXPLAIN ANALYZE` that
   MySQL 8.0 and 8.4 do not have, failed silently, and wrote nothing. On MariaDB a join now reports
   every table, not the last. `fingerprint` ignores placeholder names and the length of `IN` lists,
@@ -3396,6 +3400,11 @@ migration loses it at its next `db migrate` unless it is written there too). Onl
 suggest right now is accepted. It needs `debug` on, because `/profiling` has no login, and it shows
 the statement without its bound values. With the analyzer on, a request's
 record says `analyzer`: its queries ran twice.
+
+**Repeated in one request** lists the queries one line of code ran five times or more in a single
+request, with that line (`resource/views/…/list.php:42`; for a relation, where it was called on the
+row, not the model), how many of them differed and what they cost together. Set `queryAnalyze` to
+`true` for it: a sampled analyzer counts only what it sampled.
 
 ```mermaid
 flowchart TB

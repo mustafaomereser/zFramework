@@ -40,6 +40,7 @@ class QueriesController extends Controller
         return view('Profiling.views.queries', [
             'locked'      => false,
             'summary'     => $summary,
+            'repeated'    => Queries::repeated($records),
             'suggestions' => $small ? $every : array_filter($every, fn($suggestion) => !$suggestion['small']),
             'hidden'      => count(array_filter($every, fn($suggestion) => $suggestion['small'])),
             'applied'     => $applied,

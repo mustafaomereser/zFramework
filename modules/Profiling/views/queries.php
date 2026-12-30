@@ -37,6 +37,32 @@
             <p class="dim">Nothing recorded yet. Turn the analyzer on, load a few pages, come back.</p>
         <?php else : ?>
 
+            <?php if (count($repeated)) : ?>
+                <h2>Repeated in one request</h2>
+                <table>
+                    <tr>
+                        <th>where</th>
+                        <th>query</th>
+                        <th class="n">times</th>
+                        <th class="n">different</th>
+                        <th class="n">total</th>
+                    </tr>
+                    <?php foreach ($repeated as $loop) : ?>
+                        <tr>
+                            <td><b><?= e($loop['source']) ?></b><br><span class="dim"><?= e($loop['url']) ?></span></td>
+                            <td class="q"><?= e($loop['query']) ?></td>
+                            <td class="n slow"><?= $loop['times'] ?></td>
+                            <td class="n dim"><?= $loop['distinct'] ?></td>
+                            <td class="n"><b><?= $loop['total_ms'] ?></b> ms</td>
+                        </tr>
+                    <?php endforeach; ?>
+                </table>
+                <div class="sub">
+                    The same query from the same line, in the request that ran it most: a query in a loop. <b>different</b> counts them without the ones that asked the very same thing.
+                    When it is 1, ask once before the loop. Otherwise a relation can come with the list, <code>with()</code>, and a hand-written query can become one <code>whereIn()</code>. Both read before the loop: not for a loop that writes what it reads.
+                </div>
+            <?php endif; ?>
+
             <h2>Index suggestions</h2>
             <?php if (count($applied)) : ?>
                 <table>

@@ -64,6 +64,10 @@ And one that is not a mistake but a rule:
     but even that belongs at most once or twice in a session, when the version actually
     matters to the question.
 
+11. **Never turn a loop's queries into `with()` / `whereIn()` on your own.** Offer it, wait for a
+    yes, then apply it only where the checklist in `references/models.md` ("A query that repeats
+    in a loop") holds in full, comparing the output before and after. When unsure, leave it.
+
 ## Directory map
 
 ```
@@ -117,6 +121,7 @@ README.md       107 KB full reference; section numbers below
 | Working demos of Pusher and push notifications, with their code on the page | `/demo`, `/demo/pusher`, `/demo/push-notification` (`App/Controllers/ExamplesController.php`, deletable) | §21, §22 |
 | MySQL backup/restore | `php terminal db backup/restore` | §14 |
 | Seeding | `database/seeders/` + `oncreateSeeder()` on a migration | §2.6 |
+| A query repeating in a loop (N+1) | `/profiling/queries` names the line; **ask the user before fixing**, then follow `references/models.md` | §19 |
 | Query analysis (EXPLAIN, missing indexes) | `profiling.queryAnalyze`, `sqlDebug(true)` | §19 |
 | Profiling / recording real requests | `modules/Profiling` | §19 |
 | Long-running workers | RoadRunner + `php terminal state check` | §20 |

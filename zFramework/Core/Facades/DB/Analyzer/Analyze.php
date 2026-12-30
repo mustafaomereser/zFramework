@@ -10,13 +10,18 @@ class Analyze
     static $process_id;
 
     /**
+     * This request alone. $process_id is shared by a page and its AJAX calls.
+     */
+    private static ?string $request_id = null;
+
+    /**
      * Only ever holds the request currently being analysed.
      *
      * @return void
      */
     public static function flushRequestState(): void
     {
-        self::$process_id = null;
+        self::$process_id = self::$request_id = null;
     }
 
     public static function init()
@@ -36,5 +41,15 @@ class Analyze
     {
         if (self::$process_id === null) self::init();
         return self::$process_id;
+    }
+
+    /**
+     * An id no other request has, not even an AJAX call of the same page.
+     *
+     * @return string
+     */
+    public static function request(): string
+    {
+        return self::$request_id ??= uniqid('request-', true);
     }
 }

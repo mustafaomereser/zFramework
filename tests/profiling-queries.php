@@ -73,6 +73,31 @@ test('a record from before url existed, or with no measurement, still groups', f
     same(0, $summary[0]['scanned']);
 });
 
+test('a query in a loop is told from one that many requests run', function () use ($record) {
+    $loop    = fn(string $request, int $i, array $extra = []) => $record('loop', 2, $extra + ['request' => $request, 'source' => 'App/list.php:7', 'executed' => "q$i"]);
+    $records = [];
+    for ($i = 0; $i < 20; $i++) $records[] = $loop('r1', $i % 4);
+    for ($i = 0; $i < 6; $i++)  $records[] = $loop('r2', $i);
+    for ($i = 0; $i < 30; $i++) $records[] = $record('page', 1, ['request' => "p$i", 'source' => 'App/page.php:3']);
+    for ($i = 0; $i < 4; $i++)  $records[] = $record('few', 1, ['request' => 'r1', 'source' => 'App/few.php:1']);
+    for ($i = 0; $i < 9; $i++)  $records[] = $record('old', 1);
+
+    $repeated = Queries::repeated($records);
+    same(1, count($repeated));
+    same(['App/list.php:7', 20, 4, 40.0], [$repeated[0]['source'], $repeated[0]['times'], $repeated[0]['distinct'], $repeated[0]['total_ms']]);
+});
+
+test('the page lists the loop with its line, escaped, without its values', function () use ($record, $own, $directory) {
+    @mkdir($directory, 0755, true);
+    $line = json_encode($record('loop', 1, ['request' => 'r1', 'source' => 'App/<b>list.php:7'])) . PHP_EOL;
+    file_put_contents($own, str_repeat($line, 6));
+
+    $html = (string) (new QueriesController)->index();
+    contains('Repeated in one request', $html);
+    contains('App/&lt;b&gt;list.php:7', $html);
+    falsy(str_contains($html, 'secret-value'));
+});
+
 test('the page shows the statement, escaped, and never its values', function () use ($record, $own, $directory) {
     @mkdir($directory, 0755, true);
     file_put_contents($own, json_encode($record('page', 3, ['url' => 'GET /<script>alert(1)</script>', 'query' => "SELECT '<img src=x>' FROM t_page"])) . PHP_EOL);

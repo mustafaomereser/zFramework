@@ -35,6 +35,41 @@ A relation is only a query when you call it, so listing 50 rows does not run 50 
 queries — but calling `$row['author']()` inside a loop does. Use `with()` when you need the
 relation for every row.
 
+### A query that repeats in a loop: ask, then prove
+
+`/profiling/queries` lists them under **Repeated in one request**, with the line. You may also
+notice one while reading code. Fixing it (`with()`, `whereIn()`, asking once before the loop) is
+an optimisation of code that works, and a mistake in it shows **wrong data, silently**. So:
+
+1. **Ask first.** Say where it is, how many queries it is now and would be, and what changes in
+   the code; ask whether to apply it. Do not slip it into another task. A yes covers that project
+   and that kind of change, wherever you find it needed; it is not a yes for a place that fails
+   step 2.
+2. **Apply only where every line below holds.** If one does not, or you cannot tell, leave the
+   loop as it is and report it. Leaving it costs milliseconds.
+   - Nothing in the loop, or in what it calls, writes the related table: `with()` and `whereIn()`
+     read once, before the loop. Never on stock, balance, payment, numbering or locking code.
+   - The relation is a plain `return $this->hasOne/hasMany/belongsTo(...)`. One written by hand,
+     or that returns a builder, is not batched by `with()` - it still runs per row.
+   - It is called for (nearly) every row. Behind an `if` that few rows pass, `with()` reads more
+     than it saves.
+   - You have found **every** reader of those rows. After `with('author')` it is `$row['author']`,
+     a value: any `$row['author']()` left over is a fatal error. Search the views, partials and
+     exports the rows reach; a partial fed by several controllers needs all of them changed.
+   - Missing rows: the closure answers a missing `hasOne`/`belongsTo` with `[]`, `with()` with
+     `null`. `count($row['x'])`, `=== []`, `foreach` and a typed `array` parameter break;
+     `$row['x']['name'] ?? ''` and `empty()` do not.
+   - The key has the same type and spelling on both sides. `with()` matches in PHP: `'02'` does
+     not find `2`, nor `'abc'` `'ABC'`, where the SQL of a single row does.
+   - `hasOne` over several matches takes the first the server returns, which need not be the same
+     row in both. Only where the column is unique, or the model orders them.
+   - By hand with `whereIn()`: index by key, keep the order the loop had, and a `limit()` per row
+     cannot be carried over.
+3. **Prove it, one place at a time.** Save the output before (the page, the JSON, the export),
+   change, compare: identical apart from tokens and times. Include a row without the relation and
+   an empty list. Check the query count went down. Different and you cannot explain it: revert.
+   No data to compare with: say so, do not claim it is safe.
+
 ### The two consequences
 
 **1. `json_encode($row)` writes every closure as `{}`.** An API endpoint that returns a row

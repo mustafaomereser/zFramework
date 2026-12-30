@@ -520,7 +520,8 @@ indexes used, missing-index suggestions.
 ```php
 zFramework\Core\Facades\DB\Analyzer\Analyze::init()
 DbCollector::isSelect(string $sql): bool
-Analyze::id(): string                             // this request's id; a worker's next request gets a new one
+Analyze::id(): string                             // a page and its AJAX calls share it; a worker's next request gets a new one
+Analyze::request(): string                        // this request alone
 DbCollector::analyze(DB $db, string $sql, array $data, float $queryTime, ?int $returned = null): void
 DbCollector::measureStatement(\PDO $pdo, string $sql, bool $json = false): string   // ANALYZE on MariaDB, EXPLAIN ANALYZE on MySQL
 DbCollector::fingerprint(string $sql): string     // the query's shape: values, placeholder names and IN list length do not count
@@ -540,7 +541,8 @@ second time to measure it** — it costs roughly twice what it reports. What wou
 and `SQL_CALC_FOUND_ROWS` is skipped, because the analyzer's statement would become the one
 `FOUND_ROWS()` answers for. Tested on MariaDB 10.4, MySQL 8.0 and 8.4.
 
-In the record, `url` is the request's method and path (`cli` from a terminal), tables go by their real name, aliases resolved; `metrics.<table>.estimated_rows` is
+In the record, `url` is the request's method and path (`cli` from a terminal), `request` that one request, `source` the
+application's line that asked (`path:line`; template lines mapped back, and for a relation the line that called it on the row), tables go by their real name, aliases resolved; `metrics.<table>.estimated_rows` is
 `null` for a derived table or CTE; `row_stats.<table>.returned` is the rows the query gave back.
 `index_suggestions.<table>.stable` is written per table and left out when the plan had `possible_keys`.
 `covering` needs MySQL, MariaDB's plan does not list the columns a table needs. A failed measurement
@@ -569,10 +571,13 @@ fingerprint with the most total time first, plus each index suggestion once (sma
 `?small=1`, existing and prefix-covered ones dropped). Debug only, since `/profiling` has no login; it shows
 the statement without its values. Ticked suggestions go to **Write to migration** (`static $suggested_indexes`, created in the suggested order) or
 **Run now** (a table with a migration loses it at its next `db migrate`). Only current suggestions are accepted.
+**Repeated in one request** names each line that ran the same query 5+ times in one request - a loop. Ask the
+user before changing one: `references/models.md`, "A query that repeats in a loop".
 
 ```php
 Queries::all(): array   Queries::summary(array $records): array
 Queries::suggestions(array $summary, bool $small = false): array
+Queries::repeated(array $records, int $times = 5): array   // source, query, url, times, distinct, total_ms
 Queries::apply(array $statements, string $how): array   // $how: 'migration' | 'now'
 Queries::analyzing(): bool   Queries::full(): bool   Queries::store(): string   Queries::clear(): int
 ```

@@ -19,6 +19,11 @@ class Queries
     const LIMIT = 5000;
 
     /**
+     * The same query from the same line this many times in one request is a loop.
+     */
+    const REPEATED = 5;
+
+    /**
      * @return string
      */
     public static function store(): string
@@ -123,6 +128,42 @@ class Queries
         usort($summary, fn($a, $b) => $b['total_ms'] <=> $a['total_ms']);
 
         return $summary;
+    }
+
+    /**
+     * Query shapes one line of code ran over and over inside a single request, by the
+     * worst request: a query in a loop. Records without `request` or `source` are from
+     * before those were kept and cannot say.
+     *
+     * @param array $records
+     * @param int   $times From how many runs on it is worth a look.
+     * @return array
+     */
+    public static function repeated(array $records, int $times = self::REPEATED): array
+    {
+        $groups = [];
+        foreach ($records as $record) if (!empty($record['request']) && !empty($record['source']))
+            $groups[$record['fingerprint'] . '|' . $record['source']][$record['request']][] = $record;
+
+        $repeated = [];
+        foreach ($groups as $requests) {
+            usort($requests, fn($a, $b) => count($b) <=> count($a));
+            $runs = $requests[0];
+            if (count($runs) < $times) continue;
+
+            $repeated[] = [
+                'source'   => $runs[0]['source'],
+                'query'    => $runs[0]['query'] ?? '',
+                'url'      => $runs[0]['url'] ?? 'unknown',
+                'times'    => count($runs),
+                'distinct' => count(array_unique(array_column($runs, 'executed'))),
+                'total_ms' => round(array_sum(array_column($runs, 'query_time_ms')), 2),
+            ];
+        }
+
+        usort($repeated, fn($a, $b) => [$b['times'], $b['total_ms']] <=> [$a['times'], $a['total_ms']]);
+
+        return $repeated;
     }
 
     /**

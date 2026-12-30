@@ -3,6 +3,7 @@
 namespace zFramework\Core\Facades\DB\Analyzer;
 
 use zFramework\Core\Facades\DB;
+use zFramework\Core\View;
 
 class DbCollector
 {
@@ -69,7 +70,9 @@ class DbCollector
             $analysis = [
                 'analyze_id'           => Analyze::id(),
                 'fingerprint'          => self::fingerprint($sql),
+                'request'              => Analyze::request(),
                 'url'                  => self::origin(),
+                'source'               => self::source(),
                 'connection'           => $db->db,
                 'query'                => $sql,
                 'executed'             => $executed,
@@ -126,6 +129,42 @@ class DbCollector
         if (!isset($_SERVER['REQUEST_URI'])) return 'cli';
 
         return substr((($_SERVER['REQUEST_METHOD'] ?? 'GET') . ' ' . strtok($_SERVER['REQUEST_URI'], '?')), 0, 255);
+    }
+
+    /**
+     * The application's line that asked, `path/file.php:12`. For a relation called on a
+     * row that is where the row was, not the model's method: the loop is what to look at.
+     */
+    private static function source(): ?string
+    {
+        $root  = str_replace('\\', '/', BASE_PATH) . '/';
+        $trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
+        $evals = 0;
+        $model = null;
+
+        foreach ($trace as $i => $frame) {
+            $file = str_replace('\\', '/', $frame['file'] ?? '');
+            $line = $frame['line'] ?? 0;
+            if ($file === '') continue;
+
+            # A template: its compiled text knows the line it came from.
+            $view = null;
+            if (str_ends_with($file, "eval()'d code")) $view = array_reverse(View::$evaluating)[$evals++] ?? null;
+            elseif (str_ends_with($file, '.compiled.php')) $view = (string) @file_get_contents($file);
+
+            if ($view !== null) {
+                if (!$from = View::sourceOf($view, $line)) continue;
+                [$file, $line] = [str_replace('\\', '/', $from['file']), $from['line']];
+            } elseif (str_starts_with($file, $root . 'zFramework/')) continue;
+
+            $where  = (str_starts_with($file, $root) ? substr($file, strlen($root)) : $file) . ":$line";
+            $caller = str_replace('\\', '/', $trace[$i + 1]['file'] ?? '');
+            if (!preg_match('#/zFramework/Core/(Facades/DB|Traits/DB/RelationShips)\.php$#', $caller)) return substr($where, 0, 255);
+
+            $model ??= $where;
+        }
+
+        return $model;
     }
 
     /**
@@ -308,7 +347,9 @@ class DbCollector
     private static function record(array $analysis): void
     {
         if (\zFramework\Core\Facades\Config::framework('profiling.queryStore') === 'table') {
-            (new \App\Models\SystemDbCollector)->insert($analysis, true);
+            # A table from before a field existed keeps the ones it has.
+            $model = new \App\Models\SystemDbCollector;
+            $model->insert(array_intersect_key($analysis, array_flip($model->columns())), true);
             return;
         }
 

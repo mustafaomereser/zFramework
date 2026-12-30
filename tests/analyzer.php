@@ -40,6 +40,7 @@ $clearRecords = function () use (&$written) {
 
 Test::cleanup(function () use ($pdo, $a, $b, $clearRecords, $directory, $hadDirectory) {
     $pdo->exec("DROP TABLE IF EXISTS $b, $a");
+    (new DB(Test::db()))->forgetScheme();
     $clearRecords();
     if (!$hadDirectory) {
         @rmdir($directory);
@@ -167,6 +168,63 @@ test('a query the framework runs reports its real row count', function () use ($
     if (!is_file($file)) skip('debug is off in this application, the analyzer does not run');
     $written[] = $file;
     same(0, json_decode(trim(file($file)[0]), true)['row_stats'][$a]['returned']);
+});
+
+class ZfAnalyzeModelsRow extends \zFramework\Core\Abstracts\Model
+{
+    public function __construct()
+    {
+        $this->db    = Test::db();
+        $this->table = Test::table('analyze_b');
+        parent::__construct();
+    }
+    public function owner(array $row)
+    {
+        return (new DB(Test::db()))->prepare('SELECT * FROM ' . Test::table('analyze_a') . ' WHERE id = :id', ['id' => $row['a_id']])->fetch();
+    }
+}
+
+test('a record names the line that asked: the loop, not the model, in a template too', function () use ($a, $testDb, $directory, &$written) {
+    $rc = new \ReflectionProperty(\zFramework\Core\Facades\Config::class, 'frameworkCache');
+    $rc->setAccessible(true);
+    \zFramework\Core\Facades\Config::framework('profiling.keep');
+    $saved = $rc->getValue();
+    (new DB($testDb))->forgetScheme(); # created on the bare handle above
+    $rows  = (new ZfAnalyzeModelsRow)->limit(6)->get();
+
+    $view = 'zftest_source_' . uniqid();
+    $path = BASE_PATH . "/resource/views/$view.php";
+    file_put_contents($path, "<ul>\n<?php foreach (\$rows as \$row) : ?>\n<li><?= \$row['owner']()['name'] ?></li>\n<?php endforeach; ?>\n</ul>");
+
+    $config = $saved;
+    $config['profiling']['queryAnalyze'] = true;
+    $config['debug'] = true;
+    $rc->setValue(null, $config);
+
+    Analyze::flushRequestState();
+    try {
+        foreach ($rows as $row) $row['owner'](); $here = __LINE__;
+        (new DB($testDb))->prepare("SELECT * FROM $a LIMIT 1");
+        view($view, ['rows' => $rows]);
+    } finally {
+        $rc->setValue(null, $saved);
+        @unlink($path);
+        foreach (glob(BASE_PATH . "/zFramework/storage/views/$view.*") ?: [] as $file) @unlink($file);
+    }
+
+    $file = $directory . '/' . Analyze::id() . '.jsonl';
+    if (!is_file($file)) skip('debug is off in this application, the analyzer does not run');
+    $written[] = $file;
+
+    $records = array_map(fn($line) => json_decode($line, true), file($file));
+    $sources = array_count_values(array_column($records, 'source'));
+    same(6, $sources["tests/analyzer.php:$here"] ?? 0);
+    same(1, $sources['tests/analyzer.php:' . ($here + 1)] ?? 0);
+    same(6, $sources["resource/views/$view.php:3"] ?? 0);
+    same(1, count(array_unique(array_column($records, 'request'))));
+
+    Analyze::flushRequestState();
+    truthy(Analyze::request() !== $records[0]['request'], 'the next request has its own');
 });
 
 test('a fingerprint is the shape, whatever the values and names', function () {
