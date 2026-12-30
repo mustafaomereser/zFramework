@@ -307,7 +307,14 @@ class File
         $key  = imagecolorallocate($flat, 1, 254, 1);
         imagefill($flat, 0, 0, $key);
         imagecopy($flat, $image, 0, 0, 0, 0, imagesx($image), imagesy($image));
-        imagecolortransparent($flat, $key);
+
+        # The palette first, the key after it: the libgd Linux distributions ship lost a
+        # transparent colour set on a truecolor image, and the key colour was drawn. The
+        # quantiser may move the key a little; further off, nothing was transparent.
+        imagetruecolortopalette($flat, true, 255);
+        $index = imagecolorclosest($flat, 1, 254, 1);
+        $found = imagecolorsforindex($flat, $index);
+        if ($found['red'] < 12 && $found['green'] > 242 && $found['blue'] < 12) imagecolortransparent($flat, $index);
 
         return $flat;
     }

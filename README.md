@@ -2583,6 +2583,8 @@ back.
   with an optional Claude Code mod on top of it.
 - **`db migrate` adds a declared column that is not in the table**, even if it was migrated once: taken out
   of a migration and put back, it used to be "not changed" or "up to date" and never came.
+- **A transparent image converted to GIF stays transparent on Linux**, where the system's libgd drew the
+  background green.
 - **New: `search()` and the `fulltext` migration flag** (§2, §2.5) for search boxes on large tables.
 - **A new visitor's session is opened once per request**, not twice, and stays open until the end of it.
   Code that calls `session_start()` itself after using `Session` gets PHP's "already active" notice there;

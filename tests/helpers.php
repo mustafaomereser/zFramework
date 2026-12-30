@@ -147,6 +147,10 @@ test('images open by content, keep transparency and fail soft', function () {
     $gif = File::convertImage('/zf_test_images/t.png', 'gif');
     $out = imagecreatefromgif(public_dir($gif));
     same(imagecolortransparent($out), imagecolorat($out, 0, 0), 'a transparent corner is the GIF transparent colour, not black');
+    $middle = imagecolorsforindex($out, imagecolorat($out, 100, 50));
+    truthy($middle['red'] > 240 && $middle['green'] < 15, 'and what was drawn stays: ' . json_encode($middle));
+    $out = imagecreatefromgif(public_dir(File::convertImage('/zf_test_images/p.jpg', 'gif')));
+    same(-1, imagecolortransparent($out), 'an opaque image gets no transparent colour');
 
     mkdir("$dir/t.png.d");
     copy("$dir/t.png", "$dir/t.png.d/t.png");
