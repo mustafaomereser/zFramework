@@ -67,8 +67,8 @@ test('the panel lists what is wrong, on every surface', async ($, on) => {
 
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...PANE, requestId: 'zframework', surface })
-    expect(await ui.find({ type: 'Text', text: /PDOException: no such column/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /posts\.slug/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /no such column/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /slug/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /SİLİNİYOR/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /40 kez/ })).toBeDefined()
     await ui.unmount()
@@ -203,6 +203,12 @@ test('the city fits whatever it is given', () => {
     expect(drawn.rows <= 256 && drawn.columns <= 512).toBe(true)
     expect(city.lots.length + city.cut).toBe(400)
     expect(city.lots.some(lot => lot.table.name === 'table_3')).toBe(true)
+
+    // The engine draws a cell from at most 1024 pairs of colors.
+    const words = new Uint32Array((Uint8Array as unknown as { fromBase64(text: string): Uint8Array }).fromBase64(drawn.cells).buffer)
+    const pairs = new Set<string>()
+    for (let at = 0; at < words.length; at += 3) pairs.add(`${words[at + 1]}/${words[at + 2]}`)
+    expect(pairs.size < 1024).toBe(true)
   }
 
   const evil: ZfMap = { ...many, tables: [table('a"><script>')] }

@@ -2,28 +2,40 @@
 
 import type { ZfMap, ZfTable } from '../types'
 
-const LOT = 11
-const BODY = 8
+// The terminal draws two pixels in a cell, one over the other: `▀` in the color of
+// the upper on a paper of the lower. Heights below are pixels unless they say rows.
+const LOT = 14
 const FLOORS = 7
-/** Sky, the floors, the name, the road. */
-export const STREET = FLOORS + 4
+/** What stands on the ground, and the sky over it. */
+const GROUND = 30
+/** Rows of one street: the houses, the curb, the names, two lanes. */
+export const STREET = GROUND / 2 + 4
 const MAX_ROWS = 256
 
-const NONE = 0x01000000
-const NIGHT = 0x0b1026
-const ROAD = 0x23252e
-const WALLS = [0x3d5a80, 0x5b6c9d, 0x4a7c7e, 0x6b5b95, 0x7a6a53, 0x4f6d7a]
-const LIT = 0xffd97a
-const DARK = 0x1b2036
+const SKY = [0x0b1030, 0x11143a, 0x191845, 0x241d50, 0x33235a, 0x472b61, 0x5e3565]
+const FAR = 0x17183c
+const FAR_LIGHT = 0x5a4a6e
+const CURB = 0x808080
+const PAVING = 0x1c1c1c
+const ROAD = 0x303030
+const LANE = 0xa89a5a
+const WALLS = [0x3f6fa3, 0xa35d4e, 0x3f8a7c, 0x7a5fa8, 0xb0854a, 0x5c7c9a, 0x9a4f74, 0x5f8f55]
+const ROOFS = [0x8f3b34, 0x4b4f73, 0x7a4a2b]
+const LIT = [0xffdf8a, 0xffc45c]
+const DIM = 0x8a7148
+const DARK = 0x1a1f38
+const CARS = [0xe8e8ec, 0x4aa3ff, 0xffc83d, 0x59d185]
 
-export type Lot = { table: ZfTable; column: number; street: number; floors: number; width: number; wall: number }
-export type City = { lots: Lot[]; perStreet: number; streets: number; cut: number }
+export type Lot = { table: ZfTable; slot: number; street: number; floors: number; width: number; wall: number }
+export type City = { lots: Lot[]; columns: number; perStreet: number; streets: number; cut: number }
 
 function hash(text: string): number {
   let value = 7
-  for (const letter of text) value = (value * 31 + letter.codePointAt(0)!) >>> 0
+  for (const letter of text) value = Math.imul(value ^ letter.codePointAt(0)!, 16777619)
+  // Names that differ in the last letter would land side by side.
+  value = Math.imul(value ^ (value >>> 15), 2246822507)
 
-  return value
+  return (value ^ (value >>> 13)) >>> 0
 }
 
 /** Tables that point at one another stand together, the best connected first. */
@@ -69,16 +81,23 @@ export function plan(map: ZfMap, columns: number): City {
     tables = tables.filter(table => kept.has(table))
   }
 
-  const lots = tables.map((table, index) => ({
-    table,
-    column: (index % perStreet) * LOT,
-    street: Math.floor(index / perStreet),
-    floors: Math.max(1, Math.min(FLOORS, 1 + Math.floor(Math.log10(table.rows + 1)))),
-    width: table.bytes > 16 * 1024 * 1024 ? BODY : table.bytes > 1024 * 1024 ? BODY - 2 : BODY - 3,
-    wall: WALLS[hash(table.name) % WALLS.length]!,
-  }))
+  const streets = Math.ceil(tables.length / perStreet)
+  const lots = tables.map((table, index) => {
+    const street = Math.floor(index / perStreet)
+    // The last street has room left on both sides, not all of it on the right.
+    const here = street === streets - 1 ? tables.length - street * perStreet : perStreet
 
-  return { lots, perStreet, streets: Math.ceil(lots.length / perStreet), cut }
+    return {
+      table,
+      street,
+      slot: (index % perStreet) + Math.floor((perStreet - here) / 2),
+      floors: Math.max(1, Math.min(FLOORS, 1 + Math.floor(Math.log10(table.rows + 1)))),
+      width: table.bytes > 16 * 1024 * 1024 ? 11 : table.bytes > 1024 * 1024 ? 9 : 7,
+      wall: WALLS[hash(table.name) % WALLS.length]!,
+    }
+  })
+
+  return { lots, columns: Math.max(1, Math.min(512, columns)), perStreet, streets, cut }
 }
 
 export function related(map: ZfMap, name: string | null): Set<string> {
@@ -93,66 +112,213 @@ export function related(map: ZfMap, name: string | null): Set<string> {
 
 export type Drawing = { columns: number; rows: number; cells: string }
 
+const shade = (color: number, by: number) => {
+  const part = (shift: number) => Math.max(0, Math.min(255, Math.round(((color >> shift) & 255) * by)))
+
+  return (part(16) << 16) | (part(8) << 8) | part(0)
+}
+
 /** One frame for the terminal's Raster. */
 export function raster(city: City, map: ZfMap, selected: string | null, frame: number): Drawing {
-  const columns = Math.max(1, Math.min(512, city.perStreet * LOT))
+  const { columns } = city
   const rows = Math.max(1, city.streets * STREET)
-  const words = new Uint32Array(columns * rows * 3)
+  const pixels = new Uint32Array(columns * rows * 2)
   const near = related(map, selected)
-
-  const put = (x: number, y: number, glyph: string, ink: number, paper: number) => {
-    if (x < 0 || y < 0 || x >= columns || y >= rows) return
-    const at = (y * columns + x) * 3
-    words[at] = glyph.codePointAt(0)!
-    words[at + 1] = ink
-    words[at + 2] = paper
-  }
-
-  for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) {
-    const line = y % STREET
-    const spot = (x * 7919 + y * 104729) % 97
-    if (line === STREET - 1) put(x, y, x % 4 < 2 ? '─' : ' ', 0x6b6f7d, ROAD)
-    else if (line === STREET - 2) put(x, y, ' ', NONE, NIGHT)
-    else put(x, y, spot === 0 && line < 4 ? ((frame + x) % 9 === 0 ? ' ' : '·') : ' ', 0x8d99c9, NIGHT)
-  }
-
+  const margin = Math.max(0, Math.floor((columns - city.perStreet * LOT) / 2))
   const busiest = Math.max(1, ...map.tables.map(table => table.runs))
 
+  const dot = (x: number, y: number, color: number) => {
+    if (x >= 0 && y >= 0 && x < columns && y < rows * 2) pixels[y * columns + x] = color
+  }
+  const block = (x: number, y: number, width: number, height: number, color: number) => {
+    for (let down = 0; down < height; down++) for (let across = 0; across < width; across++) dot(x + across, y + down, color)
+  }
+  const tree = (x: number, ground: number, seed: number) => {
+    const leaf = [0x2f7d4a, 0x3c9156, 0x276b4a][seed % 3]!
+    block(x + 1, ground - 2, 1, 2, 0x6b4a2f)
+    block(x, ground - 5, 3, 3, leaf)
+    dot(x + 1, ground - 6, leaf)
+    dot(x, ground - 5, shade(leaf, 1.3))
+  }
+
+  for (let street = 0; street < city.streets; street++) {
+    const top = street * STREET * 2
+    const ground = top + GROUND
+
+    for (let y = 0; y < GROUND; y++) block(0, top + y, columns, 1, SKY[Math.min(SKY.length - 1, Math.floor((y * SKY.length) / GROUND))]!)
+    for (let star = 0; star < columns / 7; star++) {
+      const seed = hash(`${street}*${star}`)
+      if ((frame + seed) % 23 !== 0) dot(seed % columns, top + ((seed >>> 9) % 14), (seed >>> 5) % 3 === 0 ? 0xdfe6ff : 0x6f78a8)
+    }
+    if (street === 0 && columns > 40) {
+      const x = columns - 14
+      block(x + 1, top + 2, 4, 6, 0xf4ecc8)
+      block(x, top + 3, 6, 4, 0xf4ecc8)
+      dot(x + 2, top + 4, 0xd8cda0)
+      dot(x + 4, top + 5, 0xd8cda0)
+    }
+
+    // The city behind the city.
+    for (let x = 0, at = 0; x < columns; at++) {
+      const seed = hash(`${street}~${at}`)
+      const width = 5 + (seed % 6)
+      const height = 5 + ((seed >>> 4) % 9)
+      block(x, ground - height, width, height, FAR)
+      for (let light = 0; light < 2; light++) dot(x + 1 + ((seed >>> (6 + light * 3)) % (width - 1)), ground - 2 - ((seed >>> (8 + light)) % (height - 2)), FAR_LIGHT)
+      x += width + ((seed >>> 3) % 3)
+    }
+
+    block(0, ground, columns, 2, CURB)
+    block(0, ground + 1, columns, 1, shade(CURB, 0.7))
+    block(0, ground + 2, columns, 2, PAVING)
+    block(0, ground + 4, columns, 4, ROAD)
+    for (let x = 0; x < columns; x++) if (x % 6 < 3) dot(x, ground + 5, LANE)
+
+    // A park where nobody built, a lamp between the lots.
+    const taken = new Set(city.lots.filter(lot => lot.street === street).map(lot => lot.slot))
+    for (let slot = 0; slot < city.perStreet; slot++) {
+      const x = margin + slot * LOT
+      if (!taken.has(slot)) {
+        const seed = hash(`${street}/${slot}`)
+        block(x + 1, ground - 1, LOT - 2, 1, 0x2c6b45)
+        tree(x + 2 + (seed % 2), ground - 1, seed)
+        tree(x + 7 + ((seed >>> 3) % 3), ground - 1, seed >>> 2)
+      }
+      const lamp = x + LOT - 1
+      block(lamp, ground - 6, 1, 6, 0x3b3f55)
+      dot(lamp, ground - 7, 0xfff0b0)
+      dot(lamp - 1, ground - 7, 0xb89a5c)
+    }
+  }
+
+  const names: { lot: Lot; x: number; row: number }[] = []
   for (const lot of city.lots) {
-    const { table } = lot
-    const top = lot.street * STREET
-    const ground = top + STREET - 3
-    const left = lot.column + Math.floor((BODY - lot.width) / 2)
-    const isSelected = table.name === selected
-    const wall = table.errors > 0 ? 0x7a2d22 : lot.wall
+    const { table, width } = lot
+    const ground = lot.street * STREET * 2 + GROUND
+    const corner = margin + lot.slot * LOT
+    const left = corner + 1 + Math.floor((11 - width) / 2)
+    const isBurning = table.errors > 0
+    const wall = isBurning ? shade(lot.wall, 0.55) : lot.wall
+    const share = table.runs / busiest
+    const isHouse = lot.floors === 1
+    const height = isHouse ? 6 : lot.floors * 3 + 2
+    const roof = ground - height
+    const edge = table.name === selected ? 0xffffff : near.has(table.name) ? 0x5ce1e6 : null
+    names.push({ lot, x: corner, row: (ground + 2) / 2 })
 
-    for (let floor = 0; floor < lot.floors; floor++) for (let x = 0; x < lot.width; x++) {
-      const isWindow = x > 0 && x < lot.width - 1 && x % 2 === 1
-      const isLit = table.runs > 0 && hash(`${table.name}${floor}/${x}`) % 100 < 15 + (85 * table.runs) / busiest
-      put(left + x, ground - floor, isWindow ? '▪' : ' ', isLit ? LIT : DARK, wall)
+    block(left, roof, width, height, wall)
+    block(left, roof, 1, height, shade(wall, 1.25))
+    block(left + width - 1, roof, 1, height, shade(wall, 0.7))
+
+    const light = (seed: number) => {
+      if (share > 0 && seed % 100 < 35 + 65 * share) return LIT[(seed >>> 7) % 2]!
+
+      return seed % 100 < 12 ? DIM : DARK
     }
 
-    const roof = ground - lot.floors
-    if (table.errors > 0) for (let x = 0; x < lot.width; x++) {
-      const flame = (frame * 3 + x * 5) % 4
-      put(left + x, roof, '▲▴△▵'[flame]!, [0xff5a1f, 0xffa31a, 0xffd23f, 0xe8371b][flame]!, NIGHT)
-      if (flame === 0 && roof - 1 >= top) put(left + x, roof - 1, '░', 0x6d6d78, NIGHT)
+    if (isHouse) {
+      const tiles = edge ?? ROOFS[hash(table.name) % ROOFS.length]!
+      for (let step = 0; step < 4; step++) block(left - 1 + step, roof - 1 - step, width + 2 - step * 2, 1, step % 2 ? shade(tiles, 0.85) : tiles)
+      block(left + width - 2, roof - 5, 1, 3, 0x6e5a58)
+      if (share > 0) dot(left + width - 2 + (Math.floor(frame / 3) % 2), roof - 7 - (frame % 3), 0x7d7f95)
+      const seed = hash(`${table.name}w`)
+      block(left + 1, ground - 4, 2, 2, light(seed))
+      block(left + width - 3, ground - 4, 2, 2, light(seed >>> 4))
+      block(left + 3, ground - 4, 1, 4, 0x3a2a24)
+    } else {
+      block(left, roof, width, 1, edge ?? shade(wall, 1.45))
+      for (let floor = 0; floor < lot.floors; floor++) for (let x = 1; x < width - 1; x += 2) {
+        const y = ground - 4 - floor * 3
+        if (floor === 0 && x === Math.floor(width / 2 / 2) * 2 + 1) block(left + x, ground - 3, 1, 3, 0x2a1d1a)
+        else block(left + x, y, 1, 2, light(hash(`${table.name}${floor}/${x}`)))
+      }
+      if (lot.floors >= 6) {
+        block(left + Math.floor(width / 2), roof - 4, 1, 4, 0x8a8fa8)
+        if (frame % 6 < 3) dot(left + Math.floor(width / 2), roof - 4, 0xff4040)
+      } else if (hash(table.name) % 2) block(left + 1, roof - 2, 3, 2, shade(wall, 0.6))
+    }
+    if (edge !== null) {
+      block(left - 1, roof, 1, height, edge)
+      block(left + width, roof, 1, height, edge)
+    }
+
+    if (isBurning) {
+      for (let x = 0; x < width; x++) {
+        const tall = 2 + (hash(`${table.name}${x}:${frame}`) % 5)
+        for (let y = 0; y < tall; y++) dot(left + x, roof - y + 1, y < 2 ? 0xffe066 : y < 4 ? 0xff9a2e : 0xe8432e)
+      }
+      for (let puff = 0; puff < 3; puff++) dot(left + ((frame + puff * 3) % width), roof - 6 - ((frame + puff * 2) % 5), 0x55576b)
     } else if (table.pending) {
-      put(left + 1, roof, '│', 0xffb703, NIGHT)
-      for (let x = 1; x < lot.width; x++) put(left + x, roof - 1, x === 1 ? '┬' : '─', 0xffb703, NIGHT)
-      put(left + 2 + (Math.floor(frame / 3) % Math.max(1, lot.width - 2)), roof, '╵', 0xffb703, NIGHT)
-    } else if (table.rows === 0) put(left + 1, roof, '♣', 0x4caf50, NIGHT)
+      const mast = left + width
+      const jib = Math.max(ground - 26, roof - 9)
+      block(mast, jib, 1, ground - jib, 0xf2b01e)
+      block(mast - 9, jib, 12, 1, 0xf2b01e)
+      block(mast + 2, jib + 1, 1, 2, 0x8a8fa8)
+      const swing = Math.floor(frame / 4) % 10
+      const hook = mast - 2 - (swing < 5 ? swing : 10 - swing)
+      block(hook, jib + 1, 1, 2, 0xb8bccb)
+      block(hook, jib + 3, 1, 1, 0xff7a3d)
+    } else if (isHouse) tree(corner + 10, ground, hash(table.name))
+  }
 
-    const name = table.name.length > LOT - 1 ? `${table.name.slice(0, LOT - 2)}…` : table.name
-    const ink = isSelected ? 0x0b1026 : near.has(table.name) ? 0x5ce1e6 : 0xb8c0e0
-    ;[...name].forEach((letter, x) => put(lot.column + x, ground + 1, /^[\x20-\x7e…]$/.test(letter) ? letter : '?', ink, isSelected ? 0xffffff : NIGHT))
+  // Somebody is always out.
+  for (let street = 0; street < city.streets; street++) {
+    const ground = street * STREET * 2 + GROUND
+    const x = (hash(`walk${street}`) + Math.floor(frame / 2)) % columns
+    dot(x, ground - 2, 0xf0c8a0)
+    dot(x, ground - 1, 0xd05a7a)
+  }
 
-    // Cars in front of the house that is asked, stuck where a query loops.
-    const cars = table.repeats > 0 ? 6 : Math.ceil((3 * table.runs) / busiest)
-    for (let car = 0; car < cars; car++) {
-      const drive = table.repeats > 0 ? Math.floor(frame / 8) + car : frame + car * 4 + hash(table.name)
-      put(lot.column + (drive % LOT), ground + 2, '■', table.repeats > 0 ? 0xff4d4d : 0xf1f1f1, ROAD)
+  // A car is as many queries as the busiest table makes of it; at rest, none.
+  const car = (x: number, y: number, color: number, goesRight: boolean, isStuck: boolean) => {
+    block(x + 1, y, 2, 1, shade(color, 0.75))
+    block(x, y + 1, 4, 1, color)
+    dot(goesRight ? x + 3 : x, y + 1, 0xfff3b0)
+    dot(goesRight ? x : x + 3, y + 1, isStuck && frame % 4 < 2 ? 0xff2020 : 0xb02a2a)
+  }
+  for (let street = 0; street < city.streets; street++) {
+    const road = street * STREET * 2 + GROUND + 4
+    const here = city.lots.filter(lot => lot.street === street)
+    const cars = Math.min(Math.floor(columns / 12), here.reduce((sum, lot) => sum + Math.ceil((3 * lot.table.runs) / busiest), 0))
+    for (let one = 0; one < cars; one++) {
+      const seed = hash(`car${street}/${one}`)
+      const goesRight = one % 2 === 0
+      const way = (Math.floor((one * (columns + 6)) / cars) + (seed % 5) + frame) % (columns + 6)
+      car(goesRight ? way - 5 : columns - way, goesRight ? road + 2 : road, CARS[seed % CARS.length]!, goesRight, false)
     }
+    for (const lot of here) {
+      const corner = margin + lot.slot * LOT
+      if (lot.table.repeats > 0) for (let one = 0; one < 5; one++) car(corner - 2 + Math.floor(one / 2) * 5 + (one % 2) * 2, one % 2 ? road : road + 2, 0xc8423c, one % 2 === 0, true)
+      if (lot.table.errors > 0) {
+        block(corner + 2, road, 8, 2, 0xd42a2a)
+        block(corner + 3, road, 5, 1, 0xe8e8ec)
+        dot(corner + 9, road, frame % 2 ? 0x3d7bff : 0xff4040)
+      }
+    }
+  }
+
+  const words = new Uint32Array(columns * rows * 3)
+  const upper = '▀'.codePointAt(0)!
+  for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) {
+    const at = (y * columns + x) * 3
+    words[at] = upper
+    words[at + 1] = pixels[y * 2 * columns + x]!
+    words[at + 2] = pixels[(y * 2 + 1) * columns + x]!
+  }
+
+  for (const { lot, x, row } of names) {
+    const room = LOT - 1
+    const { name } = lot.table
+    const shown = name.length > room ? `${name.slice(0, room - 1)}…` : name
+    const isSelected = name === selected
+    const start = x + Math.floor((room - shown.length) / 2)
+    ;[...shown].forEach((letter, index) => {
+      if (start + index >= columns) return
+      const at = (row * columns + start + index) * 3
+      words[at] = /^[\x20-\x7e…]$/.test(letter) ? letter.codePointAt(0)! : 63
+      words[at + 1] = isSelected ? 0x12131c : lot.table.errors > 0 ? 0xff7a66 : lot.table.repeats > 0 || lot.table.pending ? 0xffc65c : near.has(name) ? 0x5ce1e6 : 0xb9bed6
+      words[at + 2] = isSelected ? 0xffffff : PAVING
+    })
   }
 
   return { columns, rows, cells: (new Uint8Array(words.buffer) as Uint8Array & { toBase64(): string }).toBase64() }
@@ -178,9 +344,9 @@ export function svg(city: City, map: ZfMap, selected: string | null): string {
 
   for (const lot of city.lots) {
     const { table } = lot
-    const x = (lot.column / LOT) * lotWidth + 10
+    const x = lot.slot * lotWidth + 10
     const ground = (lot.street + 1) * street - 30
-    const w = lot.width * 9
+    const w = lot.width * 7
     const h = lot.floors * 13
     const about = `${table.name}: ${table.rows}`
     let house = `<title>${escape(about)}</title><rect x="${x}" y="${ground - h}" width="${w}" height="${h}" fill="${hex(table.errors > 0 ? 0x7a2d22 : lot.wall)}"/>`
@@ -188,7 +354,7 @@ export function svg(city: City, map: ZfMap, selected: string | null): string {
     let lights = ''
     for (let floor = 0; floor < lot.floors; floor++) for (let pane = 0; pane < Math.floor(w / 14); pane++)
       if (table.runs > 0 && hash(`${table.name}${floor}/${pane}`) % 100 < 15 + (85 * table.runs) / busiest) lights += `M${x + 5 + pane * 14} ${ground - 10 - floor * 13}h6v6h-6z`
-    if (lights) house += `<path d="${lights}" fill="${hex(LIT)}"/>`
+    if (lights) house += `<path d="${lights}" fill="${hex(LIT[0]!)}"/>`
 
     if (table.errors > 0) house += `<path d="M${x} ${ground - h}l${w / 6} -16l${w / 6} 10l${w / 6} -20l${w / 6} 18l${w / 6} -12l${w / 6} 20z" fill="#ff7a1f"><animate attributeName="opacity" values="1;0.55;0.9;0.6;1" dur="0.9s" repeatCount="indefinite"/></path>`
     else if (table.pending) house += `<path d="M${x + 8} ${ground - h}v-22h${w - 12}m-8 0v10" stroke="#ffb703" stroke-width="2" fill="none"/>`
@@ -206,7 +372,7 @@ export function svg(city: City, map: ZfMap, selected: string | null): string {
     parts.push(`<g>${house}</g>`)
   }
 
-  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${hex(NIGHT)}"/>`
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${hex(SKY[1]!)}"/>`
   // The element takes 131072 characters: houses at the end go before it is refused.
   let body = ''
   for (const part of parts) {

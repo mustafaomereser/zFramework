@@ -126,13 +126,18 @@ const runMigrate = async ($: EngineInterface) => {
 }
 
 const open = async ($: EngineInterface, id: string, title: string) => {
-  await $.ui.open(id === CITY ? { id, title, focus: true, closeOnEscape: true, placement: 'full' } : { id, title, focus: true, columns: 64 })
+  await $.ui.open(id === CITY ? { id, title, focus: true, closeOnEscape: true, placement: 'full', rows: 34 } : { id, title, focus: true, columns: 72, rows: 34 })
 }
 
 const openErrors = async ($: EngineInterface, now: ZfStatus) => {
   const since = await read($, cleared)
 
   return now.errors.filter(error => error.at * 1000 > since)
+}
+
+const showCity = async ($: EngineInterface) => {
+  void refreshMap($)
+  await open($, CITY, `zF ${wordsOf(language, (await read($, status))?.lang).city}`)
 }
 
 const stopPainting = () => {
@@ -194,7 +199,7 @@ export const register: Register = (on, options) => {
     const words = wordsOf(language, (await read($, status))?.lang)
     if (!isProject) return { text: words.notHere }
     void refresh($)
-    await open($, PANEL, 'zFramework')
+    await open($, PANEL, 'zF')
 
     return { text: words.opened }
   })
@@ -202,8 +207,7 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'zf-city' }, async $ => {
     const words = wordsOf(language, (await read($, status))?.lang)
     if (!isProject) return { text: words.notHere }
-    void refreshMap($)
-    await open($, CITY, 'zFramework')
+    await showCity($)
 
     return { text: words.cityOpened }
   })
@@ -261,11 +265,16 @@ export const register: Register = (on, options) => {
 
     return (
       <Box gap="sm">
-        <Text dimColor>zF</Text>
+        <Text bold color="#ffffff" backgroundColor="#7a5fa8">
+          {' zF '}
+        </Text>
         {parts.map(part => (
-          <Text color={part.color}>{part.text}</Text>
+          <Text color={part.color}>
+            {part.color === 'error' ? '●' : '▲'} {part.text}
+          </Text>
         ))}
-        <Button key="open" label={words.open} onPress={() => open($, PANEL, 'zFramework')} />
+        <Button key="open" label={words.open} onPress={() => open($, PANEL, 'zF')} />
+        <Button key="city" label={words.city} onPress={() => showCity($)} />
       </Box>
     )
   })
@@ -285,30 +294,55 @@ export const register: Register = (on, options) => {
     const down = now === null ? [] : Object.entries(now.migrations).filter(([, state]) => state.error !== null)
     const queries = now?.queries ?? []
 
+    // Tables, each with what waits on it: a list of `table.column` says one name five times.
+    const groups = new Map<string, { kind: Kind; name: string }[]>()
+    for (const { kind, item } of waiting) {
+      const cut = item.search(/[. ]/)
+      const table = cut === -1 ? item : item.slice(0, cut)
+      groups.set(table, [...(groups.get(table) ?? []), { kind, name: cut === -1 ? '' : item.slice(cut + 1) }])
+    }
+    const LOOK: Record<Kind, { sign: string; color: string }> = {
+      create: { sign: '+', color: 'success' },
+      add: { sign: '+', color: 'success' },
+      change: { sign: '~', color: 'warning' },
+      index: { sign: '#', color: 'suggestion' },
+      drop: { sign: '-', color: 'error' },
+    }
+
+    const heading = (color: string, sign: string, title: string, count: number) => (
+      <Box gap="sm">
+        <Text bold color={color}>
+          {sign} {title}
+        </Text>
+        <Text dimColor>{String(count)}</Text>
+      </Box>
+    )
+
     return (
-      <Box flexDirection="column" gap="sm">
-        <Box gap="sm">
-          <Button key="refresh" hotkey="r" label={words.refresh} onPress={() => refresh($)} />
-          <Button
-            key="city"
-            hotkey="c"
-            label={words.city}
-            onPress={async () => {
-              void refreshMap($)
-              await open($, CITY, 'zFramework')
-            }}
-          />
-          {errors.length > 0 && (
-            <Button
-              key="clear"
-              label={words.clear}
-              onPress={async () => {
-                const at = await $.clock.now()
-                await update($, cleared, () => at)
-                await $.store.set(`cleared:${root}`, at)
-              }}
-            />
-          )}
+      <Box flexDirection="column" rowGap={1} paddingX={1}>
+        <Box justifyContent="space-between">
+          <Box gap="sm">
+            <Text bold color="#ffffff" backgroundColor="#7a5fa8">
+              {' zFramework '}
+            </Text>
+            {now !== null && errors.length + waiting.length + down.length + queries.length === 0 && <Text color="success">✔ {words.allGood}</Text>}
+          </Box>
+          <Box gap="sm">
+            {errors.length > 0 && (
+              <Button
+                key="clear"
+                dimColor
+                label={words.clear}
+                onPress={async () => {
+                  const at = await $.clock.now()
+                  await update($, cleared, () => at)
+                  await $.store.set(`cleared:${root}`, at)
+                }}
+              />
+            )}
+            <Button key="refresh" dimColor hotkey="r" label={words.refresh} onPress={() => refresh($)} />
+            <Button key="city" hotkey="c" label={words.city} onPress={() => showCity($)} />
+          </Box>
         </Box>
 
         {why !== null && (
@@ -316,20 +350,25 @@ export const register: Register = (on, options) => {
             {words.noAnswer} {why}
           </Text>
         )}
-        {now !== null && errors.length + waiting.length + down.length + queries.length === 0 && <Text color="success">{words.allGood}</Text>}
 
         {errors.length > 0 && (
           <Box flexDirection="column">
-            <Text bold>{words.sectionErrors}</Text>
+            {heading('error', '●', words.sectionErrors, errors.length)}
             {errors.map(error => (
-              <Box flexDirection="column" marginTop={1}>
-                <Text color="error" wrap="wrap">
-                  {oneLine(`${error.class}: ${error.message}`, wide * 3)}
-                </Text>
+              <Box flexDirection="column" borderStyle="round" borderColor="error" borderDimColor paddingX={1}>
+                <Box justifyContent="space-between" columnGap={2}>
+                  <Text bold color="error" wrap="truncate-end">
+                    {oneLine(error.class, 60)}
+                    {error.count > 1 && <Text dimColor> {words.times(error.count)}</Text>}
+                  </Text>
+                  <Button key={`fix-${error.id}`} variant="primary" label={words.fix} onPress={() => fixError($, error, words)} />
+                </Box>
+                <Text wrap="wrap">{oneLine(error.message, wide * 2)}</Text>
                 <Text dimColor wrap="truncate-middle">
-                  {error.where} {words.times(error.count)} {oneLine(error.url, 80)}
+                  {error.where}
+                  {error.where && error.url ? '  ·  ' : ''}
+                  {oneLine(error.url, 80)}
                 </Text>
-                <Button key={`fix-${error.id}`} label={words.fix} onPress={() => fixError($, error, words)} />
               </Box>
             ))}
           </Box>
@@ -337,48 +376,68 @@ export const register: Register = (on, options) => {
 
         {down.map(([connection, state]) => (
           <Text color="error" wrap="wrap">
-            {connection}: {oneLine(state.error ?? '', wide * 2)}
+            ● {connection}: {oneLine(state.error ?? '', wide * 2)}
           </Text>
         ))}
 
         {waiting.length > 0 && (
           <Box flexDirection="column">
-            <Text bold>{words.sectionMigrations}</Text>
-            {waiting.slice(0, 40).map(one => (
-              <Text color={one.kind === 'drop' ? 'error' : undefined} wrap="truncate-middle">
-                {one.item} <Text dimColor={one.kind !== 'drop'}>{words[one.kind]}</Text>
-              </Text>
-            ))}
-            {waiting.length > 40 && <Text dimColor>{words.more(waiting.length - 40)}</Text>}
+            {heading(drops.length > 0 ? 'error' : 'warning', '▲', words.sectionMigrations, waiting.length)}
+            <Box flexDirection="column" borderStyle="round" borderColor={drops.length > 0 ? 'error' : 'warning'} borderDimColor paddingX={1}>
+              {[...groups].slice(0, 15).map(([table, items]) => (
+                <Box flexDirection="column">
+                  <Text bold wrap="truncate-end">
+                    {table}
+                  </Text>
+                  {items.slice(0, 12).map(one => (
+                    <Text wrap="truncate-end">
+                      <Text color={LOOK[one.kind].color}>
+                        {'  '}
+                        {LOOK[one.kind].sign} {one.name}
+                      </Text>
+                      <Text color={one.kind === 'drop' ? 'error' : undefined} dimColor={one.kind !== 'drop'}>
+                        {one.name ? '  ' : ''}
+                        {words[one.kind]}
+                      </Text>
+                    </Text>
+                  ))}
+                  {items.length > 12 && <Text dimColor>  {words.more(items.length - 12)}</Text>}
+                </Box>
+              ))}
+              {groups.size > 15 && <Text dimColor>{words.more(groups.size - 15)}</Text>}
 
-            {asked && (
-              <Text color="error" wrap="wrap">
-                {words.asking(drops.length)}
-              </Text>
-            )}
-            {run?.isRunning ? (
-              <Text dimColor>{words.migrating}</Text>
-            ) : asked ? (
-              <Box gap="sm">
-                <Button key="migrate-drop" label={words.migrateDrop} onPress={() => void runMigrate($)} />
-                <Button key="cancel" label={words.cancel} onPress={() => update($, isAsking, () => false)} />
+              {asked && (
+                <Text bold color="error" wrap="wrap">
+                  {words.asking(drops.length)}
+                </Text>
+              )}
+              <Box justifyContent="flex-end" gap="sm">
+                {run?.isRunning ? (
+                  <Text dimColor>{words.migrating}</Text>
+                ) : asked ? (
+                  <Box gap="sm">
+                    <Button key="cancel" label={words.cancel} onPress={() => update($, isAsking, () => false)} />
+                    <Button key="migrate-drop" variant="primary" label={words.migrateDrop} onPress={() => void runMigrate($)} />
+                  </Box>
+                ) : (
+                  <Button
+                    key="migrate"
+                    variant="primary"
+                    label={words.migrate}
+                    onPress={async () => {
+                      // Asked again: the panel may be older than the files.
+                      await refresh($)
+                      const fresh = await read($, status)
+                      if (fresh === null || waitingOf(fresh.migrations, ['drop']).length > 0) await update($, isAsking, () => true)
+                      else void runMigrate($)
+                    }}
+                  />
+                )}
               </Box>
-            ) : (
-              <Button
-                key="migrate"
-                label={words.migrate}
-                onPress={async () => {
-                  // Asked again: the panel may be older than the files.
-                  await refresh($)
-                  const fresh = await read($, status)
-                  if (fresh === null || waitingOf(fresh.migrations, ['drop']).length > 0) await update($, isAsking, () => true)
-                  else void runMigrate($)
-                }}
-              />
-            )}
+            </Box>
           </Box>
         )}
-        {run !== null && !run.isRunning && !run.hasFailed && waiting.length === 0 && <Text color="success">{words.migrated}</Text>}
+        {run !== null && !run.isRunning && !run.hasFailed && waiting.length === 0 && <Text color="success">✔ {words.migrated}</Text>}
         {run !== null && run.hasFailed && (
           <Box flexDirection="column">
             <Text color="error">{words.migrateFailed}</Text>
@@ -390,25 +449,31 @@ export const register: Register = (on, options) => {
 
         {queries.length > 0 && (
           <Box flexDirection="column">
-            <Text bold>{words.sectionQueries}</Text>
+            {heading('warning', '↻', words.sectionQueries, queries.length)}
             {queries.slice(0, 10).map((query, index) => (
-              <Box flexDirection="column" marginTop={1}>
-                <Text wrap="wrap">
-                  <Text color="warning">{words.times(query.times)}</Text> {query.source}
-                </Text>
+              <Box flexDirection="column" borderStyle="round" borderColor="warning" borderDimColor paddingX={1}>
+                <Box justifyContent="space-between" columnGap={2}>
+                  <Text wrap="truncate-middle">
+                    <Text bold color="warning">
+                      {words.times(query.times)}
+                    </Text>{' '}
+                    {query.source}
+                  </Text>
+                  <Button
+                    key={`query-${index}`}
+                    variant="primary"
+                    label={words.fix}
+                    onPress={() =>
+                      $.prompt.submit({
+                        text: `One request to ${oneLine(query.url, 200)} runs the same query ${query.times} times from ${oneLine(query.source, 200)}: \`${oneLine(query.query, 300)}\`. Load the zframework skill and follow "A query that repeats in a loop" in references/models.md: show me what you would change, and that the output stays the same, before changing it.`,
+                        consent: `Pressed ${words.fix} on the query at ${oneLine(query.source, 200)}`,
+                      })
+                    }
+                  />
+                </Box>
                 <Text dimColor wrap="truncate-end">
                   {oneLine(query.query, wide * 2)}
                 </Text>
-                <Button
-                  key={`query-${index}`}
-                  label={words.fix}
-                  onPress={() =>
-                    $.prompt.submit({
-                      text: `One request to ${oneLine(query.url, 200)} runs the same query ${query.times} times from ${oneLine(query.source, 200)}: \`${oneLine(query.query, 300)}\`. Load the zframework skill and follow "A query that repeats in a loop" in references/models.md: show me what you would change, and that the output stays the same, before changing it.`,
-                      consent: `Pressed ${words.fix} on the query at ${oneLine(query.source, 200)}`,
-                    })
-                  }
-                />
               </Box>
             ))}
           </Box>
@@ -438,7 +503,7 @@ export const register: Register = (on, options) => {
       return <Text wrap="wrap">{why !== null ? `${words.noAnswer} ${why}` : all === null ? '...' : words.cityEmpty}</Text>
     }
 
-    const wide = Math.max(11, Math.min(220, e.props.bodyColumns))
+    const wide = Math.max(14, Math.min(220, e.props.bodyColumns))
     const city = plan(all, wide)
     const names = city.lots.map(lot => lot.table.name)
     const chosen = await read($, selected)
@@ -458,7 +523,7 @@ export const register: Register = (on, options) => {
       const first = paint(frame)
       drawing = <Raster key={RASTER} columns={first.columns} rows={first.rows} cells={first.cells} />
 
-      painter ??= $.clock.every(300, async () => {
+      painter ??= $.clock.every(250, async () => {
         frame += 1
         if (paint === null) return
         const now = paint(frame)
@@ -471,25 +536,54 @@ export const register: Register = (on, options) => {
       drawing = <Svg source={svg(plan(all, 99), all, chosen)} alt={`${all.tables.length} tables`} isInteractive />
     }
 
+    const total = all.tables.reduce((sum, one) => sum + one.rows, 0).toLocaleString('en-US')
+    const keys: [string, string, string][] = [
+      ['▟', '#5c7c9a', words.legend.rows],
+      ['▪', '#ffc45c', words.legend.lights],
+      ['▲', '#ff7a3d', words.legend.fire],
+      ['■', '#c8423c', words.legend.jam],
+      ['┬', '#f2b01e', words.legend.crane],
+    ]
+
     return (
       <Box flexDirection="column">
-        <Box gap="sm">
-          <Button key="previous" hotkey="p" label={words.previous} onPress={() => step(-1)} />
-          <Button key="next" hotkey="n" label={words.next} onPress={() => step(1)} />
-          <Button key="again" hotkey="r" label={words.refresh} onPress={() => refreshMap($)} />
-          {all.errors > 0 && <Text color="error">{words.townHall(all.errors)}</Text>}
+        <Box justifyContent="space-between">
+          <Box gap="sm">
+            <Text bold color="#ffffff" backgroundColor="#7a5fa8">
+              {' zFramework '}
+            </Text>
+            <Text dimColor>
+              {words.tables(all.tables.length)} · {words.totalRows(total)}
+            </Text>
+            {all.errors > 0 && <Text color="error">● {words.townHall(all.errors)}</Text>}
+          </Box>
+          <Box gap="sm">
+            <Button key="previous" hotkey="p" label={`‹ ${words.previous}`} onPress={() => step(-1)} />
+            <Button key="next" hotkey="n" label={`${words.next} ›`} onPress={() => step(1)} />
+            <Button key="again" dimColor hotkey="r" label={words.refresh} onPress={() => refreshMap($)} />
+          </Box>
         </Box>
         {errors.slice(0, 5).map(error => (
           <Box gap="sm">
-            <Button key={`fire-${error.id}`} label={words.fix} onPress={() => fixError($, error, words)} />
+            <Button key={`fire-${error.id}`} variant="primary" label={words.fix} onPress={() => fixError($, error, words)} />
             <Text color="error" wrap="truncate-end">
               {all.tables.find(one => mentions(error, one.name))?.name ?? error.where} {oneLine(error.message, 160)}
             </Text>
           </Box>
         ))}
-        <Text wrap="truncate-end">
-          <Text bold>{table?.name ?? ''}</Text> {table === null ? words.legend : describe(table, all, words)}
-        </Text>
+        {table === null ? (
+          <Box columnGap={2}>
+            {keys.map(([sign, color, text]) => (
+              <Text wrap="truncate-end">
+                <Text color={color}>{sign}</Text> <Text dimColor>{text}</Text>
+              </Text>
+            ))}
+          </Box>
+        ) : (
+          <Text wrap="truncate-end">
+            <Text bold>{table.name}</Text> <Text dimColor>{describe(table, all, words)}</Text>
+          </Text>
+        )}
         <Box flexDirection="column" overflowY="scroll">
           {drawing}
           {city.cut > 0 && e.surface === 'terminal' && <Text dimColor>{words.cut(city.cut)}</Text>}
