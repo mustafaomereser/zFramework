@@ -148,6 +148,11 @@ class ZfTestModelsItemToo extends Model
     {
         return $this->belongsTo(ZfTestModelsUser::class, $row['user_id']);
     }
+    public function broken($row)
+    {
+        if ($row['id'] == 2) throw new \LogicException('broken on row 2');
+        return $this->belongsTo(ZfTestModelsUser::class, $row['user_id']);
+    }
 }
 
 class ZfTestModelsUser extends Model
@@ -167,6 +172,21 @@ test('two models on one table keep their own relations', function () {
     same('ali', $first['owner']()['name']);
     falsy(isset($second['owner']), 'the other model\'s relation is not on the row');
     same('ali', $second['writer']()['name']);
+});
+
+test('a row carries the methods of its model, update and delete', function () {
+    $closures = array_keys(array_filter((new ZfTestModelsItem)->where('id', 1)->first(), fn($value) => $value instanceof Closure));
+    same(['__construct', 'owner', 'update', 'delete'], $closures);
+});
+
+test('with() leaves the model usable when a relation throws', function () {
+    $model = new ZfTestModelsItemToo;
+    try {
+        $model->with('broken')->whereIn('id', [1, 2])->get();
+        throw new \RuntimeException('not reached');
+    } catch (\LogicException) {
+    }
+    same('ali', $model->writer(['user_id' => 1])['name'], 'a relation called afterwards runs, it is not probed');
 });
 
 test('with() after closureMode(false) brings related rows without closures', function () {

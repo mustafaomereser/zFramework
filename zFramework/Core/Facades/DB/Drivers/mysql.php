@@ -79,10 +79,8 @@ class mysql
      */
     private function getSelect(): null|string
     {
-        return [
-            'array'  => fn() => count($this->parent->buildQuery['select']) ? (is_array(($select = $this->parent->buildQuery['select'])) ? implode(', ', $select) : $select) : null,
-            'string' => fn() => $this->parent->buildQuery['select']
-        ][gettype($this->parent->buildQuery['select'])]() ?? null;
+        $select = $this->parent->buildQuery['select'];
+        return is_array($select) ? ($select ? implode(', ', $select) : null) : $select;
     }
 
     /**

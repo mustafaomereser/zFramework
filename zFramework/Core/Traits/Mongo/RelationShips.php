@@ -38,6 +38,13 @@ trait RelationShips
     private ?array $eagerProbe = null;
 
     /**
+     * The signal of the probe that is running, thrown once per row. Building it is
+     * what costs - a new one carries a new stack trace - so one serves every row. Let
+     * go of afterwards: its trace may hold the rows as arguments.
+     */
+    private ?EagerProbe $eagerSignal = null;
+
+    /**
      * @param string ...$relations
      * @return static
      */
@@ -56,8 +63,8 @@ trait RelationShips
      */
     private function eagerCapture(string $model, string $column, mixed $value, bool $many): void
     {
-        $this->eagerProbe = compact('model', 'column', 'value', 'many');
-        throw new EagerProbe();
+        $this->eagerProbe = [$model, $column, $value, $many];
+        throw $this->eagerSignal ??= new EagerProbe();
     }
 
     /**
@@ -127,28 +134,24 @@ trait RelationShips
             if (!method_exists($this, $relation)) throw new \Exception(static::class . "::$relation() is not a relation.");
 
             # Pass 1: probe each row for what the relation would query.
-            $intents = [];
-            foreach ($results as $index => $row) {
-                $this->eagerProbe = [];
-                try {
-                    $this->$relation($row);
-                } catch (EagerProbe) {
-                    $intents[$index] = $this->eagerProbe;
-                } finally {
-                    $this->eagerProbe = null;
+            $groups = [];
+            try {
+                foreach ($results as $index => $row) {
+                    $this->eagerProbe = [];
+                    try {
+                        $this->$relation($row);
+                    } catch (EagerProbe) {
+                        [$model, $column, $value, $many] = $this->eagerProbe;
+                        $groups["$model|$column"] ??= compact('model', 'column', 'many') + ['values' => []];
+                        $groups["$model|$column"]['many'] = $many;
+                        $groups["$model|$column"]['values'][$index] = $value;
+                    }
                 }
+            } finally {
+                $this->eagerProbe = $this->eagerSignal = null;
             }
 
             # Pass 2: one query per model+column pair, rows handed back by key.
-            $groups = [];
-            foreach ($intents as $index => $intent) {
-                $key = $intent['model'] . '|' . $intent['column'];
-                $groups[$key]['model']          = $intent['model'];
-                $groups[$key]['column']         = $intent['column'];
-                $groups[$key]['many']           = $intent['many'];
-                $groups[$key]['values'][$index] = $intent['value'];
-            }
-
             foreach ($groups as $group) {
                 $wanted  = array_values(array_unique(array_filter($group['values'], fn($v) => $v !== null && $v !== '')));
                 $related = [];

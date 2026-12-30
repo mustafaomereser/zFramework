@@ -2,7 +2,6 @@
 
 namespace zFramework\Core\Facades;
 
-use ReflectionClass;
 use zFramework\Core\GlobalCache;
 use zFramework\Core\Facades\DB\Analyzer\DbCollector;
 use zFramework\Core\Helpers\Date;
@@ -313,7 +312,7 @@ class DB
     public function table(string $table): self|bool
     {
         if (!$this->dbname) return false;
-        if (!in_array($table, array_keys($this->tables()['TABLE_COLUMNS'] ?? []))) throw new \Exception("`$table` is not there in database.", 1001);
+        if (!isset($this->tables()['TABLE_COLUMNS'][$table])) throw new \Exception("`$table` is not there in database.", 1001);
         $this->table         = $table;
         $this->originalTable = $table;
         return $this;
@@ -678,7 +677,7 @@ class DB
         if (isset($GLOBALS['model-closures'][static::class])) return $this;
 
         $closures = [];
-        foreach ((new ReflectionClass($this))->getMethods() as $closure) if (strstr($closure->class, 'Models') && !in_array($closure->name, $this->not_closures)) $closures[] = $closure->name;
+        foreach ((new \ReflectionClass($this))->getMethods() as $closure) if (strstr($closure->class, 'Models') && !in_array($closure->name, $this->not_closures)) $closures[] = $closure->name;
         $GLOBALS['model-closures'][static::class] = $closures;
         return $this;
     }
@@ -699,6 +698,9 @@ class DB
      */
     public function setClosures(array $rows): array
     {
+        # Asked for here, not in reset(): it walks every method of the class, and a
+        # query with closureMode(false) or a count has no use for the answer.
+        $this->closures();
         $primary_key = $this->getPrimary();
         foreach ($rows as $key => $row) {
             foreach ($GLOBALS['model-closures'][static::class] as $closure) $rows[$key][$closure] = fn(...$args) => $this->{$closure}(...array_merge($args, [$row]));
@@ -741,7 +743,6 @@ class DB
     public function reset(): self
     {
         $this->resetBuild();
-        $this->closures();
         if (method_exists($this, 'beginQuery')) $this->beginQuery();
         return $this;
     }

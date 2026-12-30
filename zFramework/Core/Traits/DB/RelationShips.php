@@ -27,9 +27,17 @@ trait RelationShips
     private ?array $eagerProbe = null;
 
     /**
-     * Primary key per related model, for belongsTo() probes.
+     * The signal of the probe that is running, thrown once per row. Building it is
+     * what costs - a new one carries a new stack trace - so one serves every row. Let
+     * go of afterwards: its trace may hold the rows as arguments.
      */
-    private array $eagerPrimaries = [];
+    private ?EagerProbe $eagerSignal = null;
+
+    /**
+     * The related model a belongsTo() probe asked for its primary key; loadRelations()
+     * then runs its query on the same instance.
+     */
+    private array $eagerModels = [];
 
     /**
      * Queue relations to be eager loaded.
@@ -65,8 +73,8 @@ trait RelationShips
      */
     private function eagerCapture(string $model, string $column, mixed $value, bool $many): void
     {
-        $this->eagerProbe = compact('model', 'column', 'value', 'many');
-        throw new EagerProbe();
+        $this->eagerProbe = [$model, $column, $value, $many];
+        throw $this->eagerSignal ??= new EagerProbe();
     }
 
     /**
@@ -141,7 +149,7 @@ trait RelationShips
     public function belongsTo(string $model, string|int|null $value, ?string $column = null): ?array
     {
         # Asked once per model while probing, not once per row.
-        if ($this->eagerProbe !== null) $this->eagerCapture($model, $column ?: ($this->eagerPrimaries[$model] ??= (new $model)->getPrimary()), $value, false);
+        if ($this->eagerProbe !== null) $this->eagerCapture($model, $column ?: ($this->eagerModels[$model] ??= new $model)->getPrimary(), $value, false);
 
         $instance = new $model;
         if (!$column) $column = $instance->getPrimary();
@@ -499,33 +507,30 @@ trait RelationShips
             if (!method_exists($this, $relation)) continue;
 
             # Pass 1: what would each row ask for?
-            $intents  = [];
+            $groups   = [];
             $fallback = [];
+            $this->eagerModels = [];
 
-            foreach ($results as $index => $row) {
-                $this->eagerProbe = [];
-                try {
-                    # Kept, not discarded. A relation that cannot be batched does not throw,
-                    # which means its query has already run here - throwing the result away
-                    # and calling it again at the bottom ran every one of them twice.
-                    $fallback[$index] = $this->{$relation}($row);
-                } catch (EagerProbe) {
-                    $intents[$index] = $this->eagerProbe;
-                } finally {
-                    $this->eagerProbe = null;
+            try {
+                foreach ($results as $index => $row) {
+                    $this->eagerProbe = [];
+                    try {
+                        # Kept, not discarded. A relation that cannot be batched does not throw,
+                        # which means its query has already run here - throwing the result away
+                        # and calling it again at the bottom ran every one of them twice.
+                        $fallback[$index] = $this->{$relation}($row);
+                    } catch (EagerProbe) {
+                        [$model, $column, $value, $many] = $this->eagerProbe;
+                        $groups["$model|$column"] ??= compact('model', 'column', 'many') + ['values' => []];
+                        $groups["$model|$column"]['many'] = $many;
+                        $groups["$model|$column"]['values'][$index] = $value;
+                    }
                 }
+            } finally {
+                $this->eagerProbe = $this->eagerSignal = null;
             }
 
             # Pass 2: one query per model+column pair.
-            $groups = [];
-            foreach ($intents as $index => $intent) {
-                $key = $intent['model'] . '|' . $intent['column'];
-                $groups[$key]['model']          = $intent['model'];
-                $groups[$key]['column']         = $intent['column'];
-                $groups[$key]['many']           = $intent['many'];
-                $groups[$key]['values'][$index] = $intent['value'];
-            }
-
             foreach ($groups as $group) {
                 $wanted = array_values(array_unique(array_filter($group['values'], fn($v) => $v !== null && $v !== '')));
 
@@ -534,7 +539,8 @@ trait RelationShips
                 # FK silently gave every parent an empty relation, while the lazy
                 # path (a plain where) still worked.
                 $related  = [];
-                $instance = new $group['model'];
+                $instance = $this->eagerModels[$group['model']] ?? new $group['model'];
+                unset($this->eagerModels[$group['model']]);
                 # method_exists: the related model may be a MongoModel (relations cross
                 # stores), which projects its guard differently and has no columns().
                 if (in_array($group['column'], (array) ($instance->guard ?? []), true)) {
