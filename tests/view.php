@@ -122,3 +122,18 @@ test('a broken manifest is compiled over, an old json one is removed', function 
     falsy(is_file("$tmp/cache/t.old.manifest.json"), 'the json manifest stayed behind');
     truthy(is_array(include("$tmp/cache/t.old.manifest.php")), 'the manifest was not rewritten');
 });
+
+test('a cache file cut short is written again, not a 500 until it is deleted', function () use ($write, $tmp) {
+    $write('cut', '<b>{{ $name }}</b>');
+    same('<b>ali</b>', trim(View::view('t.cut', ['name' => 'ali'])));
+
+    foreach (['t.cut.compiled.php' => ['<b><?php if (', ''], 't.cut.manifest.php' => ['<?php return [', '', '<?php return 5;']] as $file => $broken) foreach ($broken as $content) {
+        truthy(is_file("$tmp/cache/$file"), $file);
+        file_put_contents("$tmp/cache/$file", $content);
+        same('<b>ali</b>', trim(View::view('t.cut', ['name' => 'ali'])), "$file: $content");
+        truthy(strlen(file_get_contents("$tmp/cache/$file")) > 16, "$file was not written again");
+    }
+
+    $write('wrong', '<?php if (?>');
+    foreach ([1, 2] as $time) throws(\ParseError::class, fn() => View::view('t.wrong'));
+});

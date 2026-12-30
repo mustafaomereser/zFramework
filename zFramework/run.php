@@ -17,6 +17,25 @@ class Run
     static bool $dumpStyled = false;
 
     /**
+     * Include a file the framework itself generated, null when it is broken.
+     *
+     * One cut short - an upload that dropped, a disk that filled, a power cut - is a
+     * ParseError, which `@` does not silence: a cache every caller could rebuild was
+     * a 500 on every page until somebody deleted it by hand.
+     *
+     * @param string $path
+     * @return mixed
+     */
+    public static function cached(string $path): mixed
+    {
+        try {
+            return @include($path);
+        } catch (\ParseError) {
+            return null;
+        }
+    }
+
+    /**
      * @param string|null $except Absolute path to skip (file or directory).
      */
     public static function includer($_path, $include_in_folder = true, $reverse_include = false, $ext = '.php', ?string $except = null)
@@ -321,13 +340,15 @@ class Run
             $cached      = \zFramework\Core\Route::$caching && $cache_vardi;
 
             if ($cached) {
-                $compiled = include($route_cache);
+                # Broken, the route files are read instead; auto-check writes it again.
+                $compiled = self::cached($route_cache);
+                $cached   = is_array($compiled);
 
                 # auto-check: a route file edited since the cache was built makes the
                 # cache stale, and the route files are loaded normally instead. Costs
                 # one stat() per source file; turn it off in production, where the
                 # deploy script rebuilds the cache anyway.
-                if ($route_config['auto-check'] ?? false) {
+                if ($cached && ($route_config['auto-check'] ?? false)) {
                     foreach ($compiled['files'] ?? [] as $source => $mtime) {
                         if (!file_exists($source) || filemtime($source) !== $mtime) {
                             $cached = false;

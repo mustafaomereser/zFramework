@@ -462,11 +462,13 @@ class DB
         $compiled = self::opcached() ? substr($path, 0, -4) . $mtime . '-' . @filesize($path) . '.php' : null;
         $shared   = $this->cache_dir . '/_schemes/';
 
-        if ($compiled && is_file($compiled) && is_string($hash = @include $compiled)) {
+        if ($compiled && is_file($compiled) && is_string($hash = \zFramework\Run::cached($compiled))) {
             # A full opcache would compile it on every request, dearer than the JSON.
             $file = $shared . $hash . '.php';
             if (!@opcache_is_script_cached($file) && (@opcache_get_status(false)['cache_full'] ?? false)) $compiled = null;
-            elseif (is_array($data = @include $file)) return $data;
+            elseif (is_array($data = \zFramework\Run::cached($file))) return $data;
+            # Gone or broken; while it is there it is not written again.
+            else @unlink($file);
         }
 
         $data = json_decode((string) @file_get_contents($path), true);

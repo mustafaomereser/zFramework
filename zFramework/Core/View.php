@@ -198,7 +198,7 @@ class View
         $manifestPath = self::getManifestPath($view_name);
         if (!is_file($manifestPath)) return null;
 
-        $manifest = @include($manifestPath);
+        $manifest = \zFramework\Run::cached($manifestPath);
         # 'views' rather than the older 'binds': that list named only the views
         # bound at compile time, so a manifest carrying it is recompiled once.
         if (!is_array($manifest) || !isset($manifest['files'], $manifest['views'])) return null;
@@ -206,7 +206,7 @@ class View
         if (self::$config['auto-check'] ?? true) foreach ($manifest['files'] as $file => $mtime) if (!is_file($file) || filemtime($file) !== $mtime) return null;
 
         $cachePath = self::getCachePath($view_name);
-        if (!file_exists($cachePath)) return null;
+        if (!@filesize($cachePath)) return null; # missing, or left empty by a disk that filled
 
         return [
             'path'  => $cachePath,
@@ -255,7 +255,14 @@ class View
     {
         @mkdir(dirname($path), 0755, true);
         $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (file_put_contents($tmp, $content) === false || !@rename($tmp, $path)) {
+        # Nowhere to write: leave what is there alone. The page is rendered from
+        # memory, and writing $path directly would only cut the good copy short.
+        if (@file_put_contents($tmp, $content) === false) {
+            @unlink($tmp);
+            return;
+        }
+
+        if (!@rename($tmp, $path)) {
             @unlink($tmp);
             file_put_contents2($path, $content);
         }
@@ -353,14 +360,24 @@ class View
 
         if ($result) {
             // Cache hit: re-apply all binds from the full chain
-            foreach ($result['binds'] as $bindKey) $data = self::applyBinds($bindKey, $data);
+            $bound = $data;
+            foreach ($result['binds'] as $bindKey) $bound = self::applyBinds($bindKey, $bound);
 
-            $cache  = $result['path'];
-            $output = self::capture(function () use ($data, $cache) {
-                extract($data);
-                include($cache);
-            });
-        } else {
+            $cache = $result['path'];
+            try {
+                $output = self::capture(function () use ($bound, $cache) {
+                    extract($bound);
+                    include($cache);
+                });
+            } catch (\ParseError $error) {
+                # Not one line of it ran. Compiled again below: a file cut short is
+                # replaced, and a mistake in the template itself is reported from there.
+                if (basename($error->getFile()) !== basename($cache)) throw $error;
+                $result = null;
+            }
+        }
+
+        if (!$result) {
             $result   = self::compile($view_name, $data);
             $compiled = $result['compiled'];
             $data     = $result['data'];
