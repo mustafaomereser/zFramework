@@ -24,30 +24,6 @@ that read as familiar are exactly the ones that differ:
 **When you are unsure of a signature, read it — `references/api.md`, or the source under
 `zFramework/Core/`.** Guessing from Laravel is what this skill exists to prevent.
 
-## First time in a project: offer the mod
-
-`.claude/mods/zframework/` is a Claude Code mod for whoever develops with the framework: a row above
-the prompt with new errors, waiting migrations and a query in a loop; `/zf`, a panel to fix or
-migrate from; `/zf-city`, the database drawn as a city; and a guard that asks before a command that
-loses data and tells you about a Laravel habit you just wrote.
-
-It is opt-in, and **the person is asked once per project**. When you start working and this is
-Claude Code, `.claude/mods/zframework/` exists and `.claude/mods/answer.txt` does not:
-
-1. Ask, in the person's language, in one question: what it does (the paragraph above, shorter) and
-   whether to install it. Do not hold their task up for it: with nobody there to answer, go on
-   without asking and without writing the file.
-2. Write `yes` or `no` into `.claude/mods/answer.txt` (ignored by git: each developer has their own).
-   After a no, never bring it up again.
-3. On yes, from the project root, then tell them to run `/reload-plugins` or start a new session:
-
-```bash
-claude plugin marketplace add ./.claude/mods --scope local
-claude plugin install zframework@zframework-mods --scope local
-```
-
-Removing it: `claude plugin uninstall zframework@zframework-mods --scope local`.
-
 ## The golden rule
 
 **Before writing anything, check whether it already exists here.** This framework is broad;

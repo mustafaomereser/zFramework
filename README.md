@@ -2579,8 +2579,7 @@ back.
 - **The table scheme is served from opcache** (§19), which matters from a few dozen tables up, and
   routes with parameters are indexed by their first segment. Nothing to do for either.
 - **New: `php terminal bench web --url=`** tells whether the site itself runs with opcache and enough processes.
-- **New: `php terminal inspect`** (§14.5): recent errors, waiting migrations and a check before going live,
-  with an optional Claude Code mod on top of it.
+- **New: `php terminal inspect`** (§14.5): recent errors, waiting migrations and a check before going live.
 - **`db migrate` adds a declared column that is not in the table**, even if it was migrated once: taken out
   of a migration and put back, it used to be "not changed" or "up to date" and never came.
 - **A transparent image converted to GIF stays transparent on Linux**, where the system's libgd drew the
@@ -2760,31 +2759,6 @@ welcome page's terminal still routed, `/demo` still routed, routes not cached, p
 every request, recent errors.
 
 `status`, `ready` and `map` take `--json`: one line that starts with `json:`.
-
-#### The Claude Code mod
-
-`.claude/mods/zframework/` puts the same beside the chat for a developer who works with Claude Code:
-
-- **a row above the prompt** when there is an error, a waiting migration or a query in a loop, and
-  nothing otherwise;
-- **`/zf`**, a panel: *Fix* hands an error to Claude with its report, *Migrate* runs the migration, and
-  asks once more when a column would go;
-- **`/zf-city`**, the database as a city. A table is a building as tall as its rows, lit by its
-  queries; an error is a fire, a query in a loop a traffic jam, a waiting migration a crane;
-- **a guard**: `db migrate --fresh`, `db diff --prune`, `db restore`, `update`, `security key --regen`
-  and a migrate that drops a column are never run by Claude without asking you, and a Laravel habit
-  (`$post->title`, `@csrf`, `->only()`) in a file it just wrote is pointed out to it.
-
-It is not on by itself. The skill asks once whether to install it; by hand, in the project root:
-
-```bash
-claude plugin marketplace add ./.claude/mods --scope local
-claude plugin install zframework@zframework-mods --scope local
-claude plugin uninstall zframework@zframework-mods --scope local     # to remove it
-```
-
-Its language follows `app.lang` (Turkish or English), and `/plugin configure` changes that and the
-`php` it runs.
 
 ---
 

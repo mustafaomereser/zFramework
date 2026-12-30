@@ -683,9 +683,7 @@ nothing. Two uses while working:
 
 A column is under `change` only if this machine's `last-migrate.json` knows the table; a database
 migrated from elsewhere shows created, added, index and dropped, not changed. `ready` exits 0 either
-way; read its lines or `--json` (`state`: ok, warn, fail). The Claude Code mod in
-`.claude/mods/zframework/` draws from the `--json` of `status` and `map`: change their keys there too
-(`types/index.d.ts`), then `claude plugin test .claude/mods/zframework`.
+way; read its lines or `--json` (`state`: ok, warn, fail).
 
 ---
 

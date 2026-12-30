@@ -11,8 +11,6 @@ use zFramework\Run;
  * What a developer would otherwise open five places to see: the last errors, the
  * migrations that have not run, the queries in a loop, and how the tables hang
  * together. Reads only - nothing here changes the database or a file.
- *
- * `--json` is what the Claude Code mod in .claude/mods/zframework draws from.
  */
 class Inspect
 {
