@@ -2550,6 +2550,8 @@ back.
 
 ### Upgrading to 3.5.0
 
+- **Error pages under RoadRunner are no longer empty.** The report was written into a buffer RoadRunner's package keeps for
+  itself: the visitor got a 500 with no body. Under FPM nothing changes.
 - **A view that does not exist is reported.** `view()` and `@extends` still give an empty page with a 200, but now leave a
   `...-Warning.html` in `error_logs/`, with the page that asked. `@view(...)` stays silent.
 - **New: `php terminal build`** (§14.6), optional: the files every request loads in one, compared before it is kept.
@@ -3597,6 +3599,12 @@ the process alive, so a request only costs the request.
 FPM          : boot + handle, per request
 RoadRunner   : boot once, then handle only
 ```
+
+**Measure before you move.** With opcache on, that boot is a fraction of a millisecond, and
+RoadRunner spends more than it saves passing the request to PHP and back. On the same four cores an
+empty API answer did 20,700 req/s under FPM and 8,300 under RoadRunner; one row from MySQL, 8,400
+and 4,100. It pays when your own application has something expensive to load once, not for the
+framework's sake.
 
 ### Running it
 

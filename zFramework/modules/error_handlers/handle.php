@@ -27,10 +27,9 @@ function errorHandlerRender($data): string
 {
     # Every level down to the request's own, not one: a view rendering inside a
     # view is two buffers deep, and one ob_end_clean() left half a page in front
-    # of the report. A worker holds the outermost buffer and reads the response
-    # out of it - that one stays, or the report went to the worker's stdout and
-    # the visitor got an empty 200.
-    $floor = defined('ZF_WORKER') ? 1 : 0;
+    # of the report. A worker reads the response out of its own buffer - that one and
+    # what is under it stay, or the visitor got an empty page.
+    $floor = defined('ZF_WORKER') ? max(1, \zFramework\Run::$outerBuffers) : 0;
     while (ob_get_level() > $floor) @ob_end_clean();
 
     # A fresh one in its place: without it the first byte below sends the headers, and

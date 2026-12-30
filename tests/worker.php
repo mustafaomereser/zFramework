@@ -62,3 +62,35 @@ test('a path the worker did not receive is refused', function () use ($temporary
     same(false, File::upload($target, ['name' => 'x.txt', 'type' => '', 'tmp_name' => $path, 'error' => 0, 'size' => 6]));
     truthy(is_file($path), 'and stays where it was');
 });
+
+test('an error page reaches the visitor through the buffer RoadRunner keeps under ours', function () {
+    $config = $GLOBALS['framework_config'] ?? null;
+    $routes = (new ReflectionClass(\zFramework\Run::class))->getProperty('bootRoutes');
+    $table  = $routes->getValue();
+
+    \zFramework\Core\Route::useCompiled([]);
+    \zFramework\Core\Route::get('/zf-test-worker', fn() => throw new RuntimeException('zf-test-worker'));
+    $routes->setValue(null, \zFramework\Core\Route::$routes);
+    $_SERVER['REQUEST_METHOD'] = 'GET';
+    $_SERVER['REQUEST_URI']    = '/zf-test-worker';
+
+    try {
+        foreach ([false => 'An unexpected error occurred', true => 'zf-test-worker'] as $debug => $expected) {
+            $GLOBALS['framework_config'] = ['debug' => (bool) $debug, 'error' => ['logging' => false, 'stream' => false]] + (include BASE_PATH . '/config/framework.php');
+            $level = ob_get_level();
+            ob_start(); # RoadRunner's
+            ob_start(); # worker.php's
+            \zFramework\Run::handle();
+            $body = (string) ob_get_clean();
+            ob_end_clean();
+            same($level, ob_get_level());
+            contains($expected, $body);
+            same(500, \zFramework\Core\Facades\Response::status());
+            \zFramework\Run::resetState();
+        }
+    } finally {
+        if ($config === null) unset($GLOBALS['framework_config']);
+        else $GLOBALS['framework_config'] = $config;
+        $routes->setValue(null, $table);
+    }
+});

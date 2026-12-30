@@ -152,7 +152,8 @@ class Run
         if (self::$bootIncluded !== null && count(self::$included) > self::$bootIncluded)
             self::$included = array_slice(self::$included, 0, self::$bootIncluded);
 
-        self::$dumpStyled = false;
+        self::$dumpStyled   = false;
+        self::$outerBuffers = 0;
     }
 
     /**
@@ -431,12 +432,20 @@ class Run
     }
 
     /**
+     * Output buffers that were open when handle() was called and are not the
+     * request's to close: a worker's own, and under it the one RoadRunner's package
+     * keeps so that a stray echo cannot reach its pipe.
+     */
+    public static int $outerBuffers = 0;
+
+    /**
      * Serve one request against the booted application.
      *
      * @return void
      */
     public static function handle()
     {
+        self::$outerBuffers = ob_get_level();
         ob_start();
         $level = ob_get_level();
 

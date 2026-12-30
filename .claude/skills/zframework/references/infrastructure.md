@@ -604,6 +604,9 @@ php terminal run roadrunner workers  # pid, memory, requests served
 php terminal run roadrunner stop
 ```
 
+**Do not suggest it for speed.** With opcache on the boot it saves is smaller than what it costs to hand
+a request to PHP and back: FPM answered about twice as many on the same cores (README §20).
+
 The binary is looked up in the project root, then `zFramework/vendor/bin/`, then PATH.
 Keep it behind nginx in production (TLS + static files); same vhost as FPM with `proxy_pass`
 instead of `fastcgi_pass`.

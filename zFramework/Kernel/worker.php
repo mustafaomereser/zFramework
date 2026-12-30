@@ -147,6 +147,9 @@ $populate = function (ServerRequestInterface $request): void {
     ]);
 };
 
+# RoadRunner's package keeps one of its own open; see Run::$outerBuffers.
+$buffers = ob_get_level();
+
 while ($request = $psr->waitRequest()) {
     try {
         $populate($request);
@@ -178,7 +181,7 @@ while ($request = $psr->waitRequest()) {
 
         $psr->respond($response->withBody($factory->createStream($body)));
     } catch (\Throwable $e) {
-        if (ob_get_level()) @ob_end_clean();
+        while (ob_get_level() > $buffers) @ob_end_clean();
         $psr->getWorker()->error((string) $e);
     } finally {
         # Hand nothing to the next request: identity, session, language, mail
