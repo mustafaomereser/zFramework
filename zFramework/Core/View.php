@@ -993,7 +993,7 @@ class View
             if (preg_match("/^'([^']+)'$/", $expression, $literal)) {
                 $result     = self::compile($literal[1], self::$data, true);
                 self::$data = $result['data'];
-                return $result['compiled'] . $resume;
+                return self::trimEnd($result['compiled']) . $resume;
             }
 
             self::$hasDynamicExtends = true;
@@ -1005,8 +1005,21 @@ class View
 
             $result     = self::compile($resolvedName, self::$data, true);
             self::$data = $result['data'];
-            return $result['compiled'] . $resume;
+            return self::trimEnd($result['compiled']) . $resume;
         }, self::$view, -1, $count, PREG_OFFSET_CAPTURE);
+
+        # What the page's file has around its sections, down to its last line break,
+        # came out below </html>.
+        if ($count) self::$view = self::trimEnd(self::$view);
+    }
+
+    /**
+     * Without the line breaks at the end, and the markers between them that stood for
+     * text which is gone.
+     */
+    private static function trimEnd(string $compiled): string
+    {
+        return preg_replace('~(?:\s++|<\?php /\*#zf:[^*]*+\*/ \?>)++$~D', '', $compiled) ?? $compiled;
     }
 
     /**

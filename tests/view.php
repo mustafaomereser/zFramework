@@ -35,6 +35,12 @@ test('layout, sections and nested view() keep their own context', function () us
     same(trim($out), trim(View::view('t.page')), 'cache hit renders the same');
 });
 
+test('a page that extends a layout ends where the layout does', function () use ($write) {
+    $write('t.endlayout', "<html>@yield('body')</html>\n");
+    $write('t.endpage', "@extends('t.endlayout')\n\n@section('body')\n<b>x</b>\n@endsection\n\n");
+    foreach (['compiled', 'cached'] as $how) truthy(str_ends_with(View::view('t.endpage'), '</html>'), $how);
+});
+
 test('a bind added after the page was cached still reaches it', function () use ($write) {
     $write('bound', "<i><?= \$late ?? 'none' ?></i>");
     contains('<i>none</i>', View::view('t.bound'));
