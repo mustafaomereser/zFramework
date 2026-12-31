@@ -429,3 +429,60 @@ test('a connection the server closed is replaced', function () use ($key) {
     $model->rollback();
     same($before, (new ZfPgWide)->count(), 'and what was open is gone');
 });
+
+class ZfPgMany extends Model
+{
+    public function __construct()
+    {
+        $this->db    = $GLOBALS['zf_pg_key'];
+        $this->table = Test::table('many');
+        parent::__construct();
+    }
+}
+
+$pdo  = (new DB($key))->connection();
+$many = Test::table('many');
+$pdo->exec("DROP TABLE IF EXISTS $many");
+$pdo->exec("CREATE TABLE $many (id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, kind INT, label VARCHAR(20))");
+Test::cleanup(fn() => (new DB($key))->connection()->exec("DROP TABLE IF EXISTS $many"));
+$pdo->exec("INSERT INTO $many (kind, label) VALUES " . implode(', ', array_map(fn($n) => '(' . ($n <= 100 ? 1 : ($n <= 200 ? 2 : 3)) . ", 'n$n')", range(1, 250))));
+(new DB($key))->forgetScheme();
+
+test('chunk hands over every row once, in key order, whatever the callback does to them', function () {
+    $many  = new ZfPgMany;
+    $first = $many->chunk(100, function () { return false; });
+    same(100, $first, 'false stops it');
+
+    $seen = [];
+    $done = $many->where('kind', 1)->whereOr('kind', 2)->orderBy(['label' => 'DESC'])->chunk(7, function (array $rows) use (&$seen, $many) {
+        foreach ($rows as $row) {
+            falsy(isset($row['zf_chunk']), 'the key it goes by is not in the row');
+            $seen[] = (int) $row['id'];
+        }
+        # The same object, in the middle of it: other conditions, and rows that no longer match.
+        $many->where('id', $rows[0]['id'])->update(['kind' => 9]);
+        same(1, count($many->where('id', $rows[0]['id'])->get()));
+    });
+    same(200, $done);
+    same(range(1, 200), $seen);
+    same(250, $many->count(), 'and nothing of it is left on the object');
+});
+
+test('chunk: limit caps it, select and with() work, a join does not lose a row at the cut', function () {
+    $many = new ZfPgMany;
+    same(25, $many->limit(25)->chunk(10, function (array $rows) use (&$sizes) { $sizes[] = count($rows); }));
+    same([10, 10, 5], $sizes);
+
+    $many->select('label')->limit(3)->chunk(2, function (array $rows) use (&$labels) { foreach ($rows as $row) $labels[] = $row['label']; });
+    same(['n1', 'n2', 'n3'], $labels);
+
+    # Three rows of each of the first four keys, two at a time: every cut falls inside a key.
+    $table = $many->table;
+    $pairs = 0;
+    $rows  = $many->join('LEFT', "$table other", "other.id <= 3")->where("$table.id", '<=', 4)->chunk(2, function (array $rows) use (&$pairs) { $pairs += count($rows); });
+    same([12, 12], [$rows, $pairs]);
+
+    throws(\InvalidArgumentException::class, fn() => $many->groupBy(['kind'])->chunk(10, fn() => null));
+    $many->reset();
+    throws(\InvalidArgumentException::class, fn() => $many->limit(10, 10)->chunk(10, fn() => null));
+});

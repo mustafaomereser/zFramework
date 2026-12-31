@@ -349,6 +349,46 @@ class Mongo
     }
 
     /**
+     * A collection of any size a piece at a time, as DB::chunk(): in _id order, each
+     * piece after the last id of the one before. Returning false stops.
+     *
+     * @param int      $size
+     * @param \Closure $work fn(array $rows)
+     * @return int Rows handed over. limit($n) caps it.
+     */
+    public function chunk(int $size, \Closure $work): int
+    {
+        if ($size < 1) throw new \InvalidArgumentException('chunk(): the size is at least 1.');
+        if ($this->skip) throw new \InvalidArgumentException('chunk(): limit($count) caps it, limit($start, $count) has no meaning here.');
+
+        $filter = $this->buildFilter(); $projection = $this->projection; $eager = $this->eagerLoad;
+        if ($projection) $projection['_id'] = 1;
+        $left = $this->take ?? PHP_INT_MAX;
+        $done = 0;
+        $last = null;
+
+        while ($left > 0) {
+            $this->reset();
+            $this->ands       = $filter ? [$filter] : [];
+            $this->projection = $projection;
+            $this->eagerLoad  = $eager;
+            $this->sort       = ['_id' => 1];
+            $this->take       = $take = min($size, $left);
+            if ($last !== null) $this->where('_id', '>', $last);
+
+            if (!$rows = $this->get()) break;
+            $last  = end($rows)['_id'];
+            $left -= count($rows);
+            $done += count($rows);
+
+            if ($work($rows) === false || count($rows) < $take) break;
+        }
+
+        $this->reset();
+        return $done;
+    }
+
+    /**
      * @return array|null
      */
     public function first(): ?array

@@ -139,6 +139,10 @@ class mysql
             $soft   = $this->parent->deleted_at_type === 'bool' ? "$column = 1" : "$column IS NULL";
         }
 
+        # Where a chunk goes on, for the same reason outside what the caller built.
+        if ($gettype === 'where' && isset($this->parent->buildQuery['chunk']['after']))
+            $soft = ($soft ? "$soft AND " : '') . $this->parent->buildQuery['chunk']['column'] . ' > :' . $this->parent->buildQuery['chunk']['after'];
+
         if (!count($this->parent->buildQuery[$gettype])) return $soft ? " " . strtoupper($gettype) . " $soft " : null;
 
         $output = "";
@@ -245,6 +249,8 @@ class mysql
                 # Appended rather than merged into select() so an explicit select() call
                 # cannot drop the ranking column, and vice versa. See DB::withRealOrder().
                 if ($realOrder = $this->parent->buildQuery['realOrder'] ?? null) $select .= ", $realOrder";
+                # The key a chunk goes on from, whatever select() or $guard left of the row.
+                if (isset($this->parent->buildQuery['chunk'])) $select .= ', ' . $this->parent->buildQuery['chunk']['column'] . ' AS zf_chunk';
                 $type   = "SELECT $select FROM";
                 break;
 

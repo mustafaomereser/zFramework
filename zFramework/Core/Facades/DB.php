@@ -1321,8 +1321,14 @@ class DB
         # Closures and eager loading key onto a row by column name, which only
         # works for FETCH_ASSOC. FETCH_KEY_PAIR returns scalars, and FETCH_UNIQUE
         # moves the primary key out of the row into the array key.
-        $keyed = $fetchType === \PDO::FETCH_ASSOC;
+        return $this->dress($rows, $fetchType === \PDO::FETCH_ASSOC);
+    }
 
+    /**
+     * Rows as get() hands them out: closures on, relations loaded.
+     */
+    private function dress(array $rows, bool $keyed = true): array
+    {
         if ($this->setClosures && $keyed) $rows = $this->setClosures($rows);
 
         # After setClosures, so an eager loaded relation replaces its closure with
@@ -1333,6 +1339,85 @@ class DB
         }
 
         return $rows;
+    }
+
+    /**
+     * Read a table of any size a piece at a time, in constant memory.
+     *
+     *   (new Order)->where('paid', 0)->with('user')->chunk(1000, function (array $orders) {
+     *       foreach ($orders as $order) ...
+     *   });
+     *
+     * Each piece starts after the last key of the one before, so the hundredth costs
+     * what the first did, and rows the callback updates or deletes do not shift the
+     * rest. The order is the key's; orderBy() is not read.
+     *
+     * @param int         $size   Rows at a time.
+     * @param \Closure    $work   fn(array $rows). Returning false stops.
+     * @param string|null $column Go by this column instead of the primary key. It has to
+     *                            be unique, indexed and never NULL.
+     * @return int Rows handed over. limit($n) caps it.
+     */
+    public function chunk(int $size, \Closure $work, ?string $column = null): int
+    {
+        if ($size < 1) throw new \InvalidArgumentException('chunk(): the size is at least 1.');
+
+        $build = $this->buildQuery;
+        $eager = $this->eagerLoad;
+        $mode  = $this->setClosures;
+
+        if ($build['groupBy'] || $build['having']) throw new \InvalidArgumentException('chunk(): a grouped result has no key to go on from.');
+        if (!empty($build['limit'][1])) throw new \InvalidArgumentException('chunk(): limit($count) caps it, limit($start, $count) has no meaning here.');
+
+        $column ??= $this->getPrimary() ?? throw new \InvalidArgumentException("chunk(): `{$this->table}` has no primary key; name a unique column.");
+        if (!str_contains($column, '.')) $column = "{$this->table}.$column";
+
+        $left = $build['limit'] ? (int) $build['limit'][0] : PHP_INT_MAX;
+        $done = 0;
+        $last = null;
+        $page = $size;
+
+        while ($left > 0) {
+            # Everything as it was: the callback may have used this very object.
+            $this->buildQuery  = $build;
+            $this->eagerLoad   = $eager;
+            $this->setClosures = $mode;
+
+            $after = null;
+            if ($last !== null) $this->appendData($after = $this->hashedKey('zf_after'), $last);
+            $this->buildQuery['chunk']     = compact('column', 'after');
+            $this->buildQuery['orderBy']   = [$column => 'ASC'];
+            $this->buildQuery['fetchType'] = \PDO::FETCH_ASSOC;
+            $this->limit($take = min($page, $left));
+
+            $rows = $this->run()->fetchAll(\PDO::FETCH_ASSOC);
+            $more = count($rows) === $take;
+
+            # A join repeats a row, and the cut may fall between two of the same key.
+            # The last key waits for the next piece, whole; one that fills the piece by
+            # itself is asked for again with more room.
+            if ($more && $build['join'] && $take < $left) {
+                $whole = array_filter($rows, fn($row) => $row['zf_chunk'] !== $rows[$take - 1]['zf_chunk']);
+                if (!$whole) {
+                    $page *= 2;
+                    continue;
+                }
+                $rows = $whole;
+            }
+
+            if (!$rows) break;
+
+            $page  = $size;
+            $last  = end($rows)['zf_chunk'];
+            $left -= count($rows);
+            $done += count($rows);
+            foreach ($rows as &$row) unset($row['zf_chunk']);
+            unset($row);
+
+            if ($work($this->dress($rows)) === false || !$more) break;
+        }
+
+        return $done;
     }
 
     /**

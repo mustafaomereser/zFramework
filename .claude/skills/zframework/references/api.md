@@ -136,8 +136,12 @@ update(array $sets): int          delete(): int
 updateOrInsert(array $sets)     // scope it with where() first: no where = first row found, every row updated
 getPrimary(): ?string           // the table's primary key column (model $primary, else schema)
 paginate(int $per_page = 20, string $page_id = 'page', ?string $cache_id = null): array
+chunk(int $size, Closure $work, ?string $column = null): int   // a table of any size: fn(array $rows), false stops
 prepare(string $sql, array $data = []): object     // raw PDO statement
 ```
+
+`chunk()` goes by the primary key (or `$column`: unique, indexed, not null), so `orderBy()` is ignored,
+`limit($n)` caps the total, `groupBy`/`having`/`limit($start, $n)` throw. Never loop `limit($offset, $n)->get()` over a table.
 
 `paginate()` returns: `items, item_count, shown, start, per_page, page_count, current_page,
 links` (`links` is a closure: `$r['links']()` or `$r['links']('partials.pagination')`).
@@ -208,6 +212,7 @@ namespace(): string             // 'db.collection' this query targets
 get(): array   first(): ?array   find($id): ?array   count(): int   exists(): bool
 distinct(string $field): array
 paginate(int $per_page = 20, string $page_id = 'page'): array      // the SQL shape, links closure too
+chunk(int $size, Closure $work): int                               // as on the SQL side, in _id order
 aggregate(array $pipeline): array
 
 insert(array $sets = [], bool $just_insert = false): array|int   // row back, _id filled, ONE round-trip

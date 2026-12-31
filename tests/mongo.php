@@ -465,3 +465,25 @@ test('mongo indexes goes to the model\'s own connection and database, twice with
     @unlink($stub);
     contains('at_-1', array_column(Mongo::command(['listIndexes' => 'things'], $database), 'name'));
 });
+
+test('chunk: every document once, in _id order, with the filter kept and the object left clean', function () {
+    $posts = new ZfMongoPost;
+    $posts->where('chunked', 1)->delete();
+    foreach (range(1, 23) as $n) $posts->insert(['title' => "c$n", 'n' => $n % 2 ? 1 : 2, 'chunked' => 1]);
+
+    $seen = [];
+    $done = $posts->where('chunked', 1)->chunk(5, function (array $rows) use (&$seen, $posts) {
+        foreach ($rows as $row) $seen[] = $row['title'];
+        $posts->where('_id', $rows[0]['_id'])->update(['n' => 9]);
+    });
+    same(23, $done);
+    same(array_map(fn($n) => "c$n", range(1, 23)), $seen);
+
+    $sizes = [];
+    same(7, $posts->where('chunked', 1)->select('title')->limit(7)->chunk(3, function (array $rows) use (&$sizes) {
+        $sizes[] = count($rows);
+    }));
+    same([3, 3, 1], $sizes);
+    same(5, $posts->where('chunked', 1)->chunk(5, fn() => false));
+    same(23, $posts->where('chunked', 1)->delete());
+});

@@ -544,6 +544,26 @@ Up to 15 pages the shipped view lists them all; a longer list is cut to nine ent
 A view of your own gets every page in `$pages`, as before. A page that never shows the total (load on scroll) does
 not need `paginate()`: `limit($start, $count)->get()` skips its COUNT, which on a large table is the slowest query on the page.
 
+### Large Tables
+
+`get()` holds the whole result in memory. A job that walks a table takes it in pieces:
+
+```php
+$done = (new Order)->where('paid', 0)->with('user')->chunk(1000, function (array $orders) {
+    foreach ($orders as $order) remind($order);
+    // return false; stops
+});
+```
+
+Each piece starts after the last key of the one before (`id > ?`, not `OFFSET`), so the last piece costs what the
+first did, and rows the callback updates or deletes do not make it skip others. 800,000 rows at 5,000 a
+time hold about 5 MB. The rows are the ones `get()` returns, relations and closures included;
+`closureMode(false)` is worth writing here.
+
+The order is the primary key's and `orderBy()` is not read. `limit($n)` caps the total. A table without a primary
+key names a column as the third argument: unique, indexed, never `NULL`. `groupBy()` / `having()` throw.
+MongoDB models have the same `chunk($size, $callback)`, in `_id` order.
+
 ### Row Access
 
 Every row returned by `get()`, `first()`, `find()`, and `insert()` is a plain PHP
