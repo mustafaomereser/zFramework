@@ -242,5 +242,5 @@ first entry default, empty = off; needs `extension=mongodb`); models extend
 
 Drivers: `mysql`, `pgsql` and `sqlsrv` (`zFramework/Core/Facades/DB/Drivers/`), picked from the
 DSN automatically. A pgsql connection: `['pgsql:host=127.0.0.1;port=5432;dbname=app', 'user', 'pass']`
-(needs `extension=pdo_pgsql`); skip `ATTR_EMULATE_PREPARES` there - it exists for MySQL's
-lastInsertId, and pgsql inserts come back via RETURNING instead.
+(needs `extension=pdo_pgsql`); keep `ATTR_EMULATE_PREPARES` on there too - without it every
+query is prepared on the server first, one more round-trip (reads 25-36 % slower).

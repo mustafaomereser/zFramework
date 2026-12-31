@@ -1106,10 +1106,15 @@ answer as they do on MySQL. Enable `extension=pdo_pgsql` in php.ini.
 ```php
 'pg' => ['pgsql:host=127.0.0.1;port=5432;dbname=app', 'app_user', 'secret', 'options' => [
     [\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION],
+    [\PDO::ATTR_EMULATE_PREPARES, true],
     [\PDO::ATTR_PERSISTENT, true],
     [\PDO::ATTR_TIMEOUT, 2],
 ]],
 ```
+
+Keep `ATTR_EMULATE_PREPARES` on: without it every query is prepared on the server and then run,
+two round-trips for one. Measured on one core: 2148 → 2695 requests/s reading one row, 1602 → 2185
+reading mostly lists.
 
 What the driver translates so your code does not have to:
 
@@ -2554,6 +2559,8 @@ back.
   itself: the visitor got a 500 with no body. Under FPM nothing changes.
 - **`insert()` honours `closureMode(false)` on PostgreSQL.** The returned row carried its closures anyway, and an API that
   sent it out as JSON showed empty `update`, `delete` and relation keys. MySQL was not affected.
+- **PostgreSQL: add `[\PDO::ATTR_EMULATE_PREPARES, true]` to the connection.** The shipped example used to say to skip it;
+  with it reads are 25-36 % faster (§2.8). Your own `database/connections.php` is not changed for you.
 - **A view that does not exist is reported.** `view()` and `@extends` still give an empty page with a 200, but now leave a
   `...-Warning.html` in `error_logs/`, with the page that asked. `@view(...)` stays silent.
 - **New: `php terminal build`** (§14.6), optional: the files every request loads in one, compared before it is kept.

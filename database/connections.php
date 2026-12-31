@@ -2,10 +2,11 @@
 return [
     // PostgreSQL: uncomment, adjust, done - the driver is picked from the DSN
     // (Drivers/pgsql.php; needs extension=pdo_pgsql in php.ini). Same options
-    // apply; skip ATTR_EMULATE_PREPARES - it exists for MySQL's lastInsertId,
-    // and pgsql inserts come back via RETURNING instead.
+    // apply. ATTR_EMULATE_PREPARES is for speed here: without it every query is
+    // prepared on the server first, one more round-trip each.
     // 'pgsql' => ['pgsql:host=127.0.0.1;port=5432;dbname=z_framework', 'postgres', '', 'options' => [
     //     [\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION],
+    //     [\PDO::ATTR_EMULATE_PREPARES, true],
     //     [\PDO::ATTR_PERSISTENT, true],
     //     [\PDO::ATTR_TIMEOUT, 2],
     // ]],

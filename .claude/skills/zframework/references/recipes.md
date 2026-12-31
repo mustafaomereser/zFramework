@@ -517,7 +517,7 @@ The Profiling module records real requests (`modules/Profiling`).
 ## 13. PostgreSQL instead of MySQL
 
 Change the DSN, nothing else: `'local' => ['pgsql:host=127.0.0.1;port=5432;dbname=app', 'user', 'pass', 'options' => [...]]`
-(no `ATTR_EMULATE_PREPARES` - inserts come back via RETURNING). `php terminal db migrate --fresh --seed`
+(same options, `ATTR_EMULATE_PREPARES` included: it saves a round-trip per query). `php terminal db migrate --fresh --seed`
 writes the same migrations in PostgreSQL's dialect (JSONB, IDENTITY, TIMESTAMP, an `onupdate` trigger).
 `db backup`/`db restore` stay MySQL-only: use `pg_dump`/`psql`. Run `php terminal tests run pgsql`
 against the connection to see the whole query surface pass.
