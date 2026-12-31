@@ -617,9 +617,12 @@ a request to PHP and back: FPM answered about twice as many on the same cores (R
 `sockets`; never on shared hosting.
 
 ```bash
-composer require mustafaomereser/php-application-server:^1.1   # `max-workers` in server.json needs 1.1
+composer require mustafaomereser/php-application-server:^1.2   # `request-timeout` in server.json needs 1.2
 php terminal run server [serve|reload|stop]   # settings: server.json; reload after every deploy
 ```
+
+`max-workers` is the most it grows to while all workers wait; `App::maxWorkers()` keeps that at 80 % of the database's
+`max_connections`. A request over `request-timeout` (300 s) is killed: longer work goes to the queue.
 
 Its application is `zFramework/Kernel/app-server.php`, which defines `ZF_WORKER` too; all of the following applies to it.
 
@@ -831,7 +834,7 @@ the runner): `test('name', fn)` — `same($expect, $got, $note?)` strict —
 returns the caught throwable — `skip('reason')`. `Test::` is an alias of
 TestKit: `Test::db()` (the --db key), `Test::table('x')` → `zf_test_x`
 (THE naming contract — nothing else may be created), `Test::pdo()`,
-`Test::cleanup(fn)` (runs after failures and fatals too).
+`Test::port()` (a free port; start servers with an array command, not a string), `Test::cleanup(fn)` (runs after failures and fatals too).
 
 **Fakes** - use them instead of writing a wrapper, an interface or a config switch for the tests:
 

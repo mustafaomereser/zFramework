@@ -100,4 +100,31 @@ class App
     {
         Run::resetState();
     }
+
+    /**
+     * How many workers the database has connections for, null as long as there is none to ask.
+     * A fifth stays free for the terminal, the queue and a reload, which has two sets for a moment.
+     */
+    public function maxWorkers(): ?int
+    {
+        $limits = $hosts = [];
+        $host   = fn(string $dsn) => preg_replace('/(^|[:;])(dbname|charset)=[^;]*;?/i', '$1', $dsn);
+        foreach ($GLOBALS['databases']['connections'] ?? [] as $name => $connection)
+            $hosts[$name] = $host(($connection instanceof PDO ? $GLOBALS['databases']['dsn'][$name] ?? $connection : $connection)[0] ?? '');
+
+        foreach ($GLOBALS['databases']['connections'] ?? [] as $name => $connection) {
+            if (!$connection instanceof PDO) continue;
+            try {
+                $allowed = match ($connection->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+                    'mysql' => min(array_filter($connection->query('SELECT @@max_connections, @@max_user_connections')->fetch(PDO::FETCH_NUM))),
+                    'pgsql' => $connection->query("SELECT current_setting('max_connections')")->fetchColumn(),
+                };
+                # Entries on the same server share its connections, and a worker may open one for each.
+                $limits[] = (int) ($allowed * 0.8 / count(array_keys($hosts, $hosts[$name], true)));
+            } catch (Throwable) {
+                # Not a reason to lose the worker: max-workers applies.
+            }
+        }
+        return $limits ? max(1, min($limits)) : null;
+    }
 }

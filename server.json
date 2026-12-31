@@ -4,6 +4,7 @@
     "workers": 4,
     "max-workers": 32,
     "max-requests": 10000,
+    "request-timeout": 300,
     "max-body": "16M",
     "pid-file": "zFramework/storage/app-server.pid",
     "php": {

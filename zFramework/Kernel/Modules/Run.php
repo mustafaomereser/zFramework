@@ -71,7 +71,7 @@ class Run
         if (!function_exists('posix_kill')) return Terminal::text('[color=red]It needs the PHP extensions pcntl, posix and sockets - Linux, or WSL on Windows.[/color]');
 
         if ($action === 'serve') {
-            if (!is_file($binary)) return Terminal::text("[color=red]The server is not installed:[/color]\n[color=yellow]  composer require mustafaomereser/php-application-server:^1.1[/color]");
+            if (!is_file($binary)) return Terminal::text("[color=red]The server is not installed:[/color]\n[color=yellow]  composer require mustafaomereser/php-application-server:^1.2[/color]");
             passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($binary) . ' ' . escapeshellarg($config));
             return;
         }

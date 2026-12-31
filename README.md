@@ -4078,7 +4078,7 @@ stays a 50 ms page. It needs a Linux server of your own with `pcntl`, `posix` an
 stay with FPM and `php terminal build` (§14.6), which has no part in this: workers read the files themselves.
 
 ```bash
-composer require mustafaomereser/php-application-server:^1.1
+composer require mustafaomereser/php-application-server:^1.2
 php terminal run server           # serve, in the foreground
 php terminal run server reload    # after a deploy: new workers, no request lost
 php terminal run server stop
@@ -4093,6 +4093,7 @@ Settings are in `server.json` in the project root:
     "workers": 4,
     "max-workers": 32,
     "max-requests": 10000,
+    "request-timeout": 300,
     "max-body": "16M",
     "pid-file": "zFramework/storage/app-server.pid",
     "php": {
@@ -4107,8 +4108,11 @@ Settings are in `server.json` in the project root:
 
 `workers` is how many requests run at the same time: 1-2 per core for pages that compute, more for pages that wait
 for a database (16 did best on 4 cores). Every worker keeps a database connection. While all of them wait, for a
-slow query or another service, more are started, up to `max-workers`; keep that below the database's
-`max_connections`. The server knows it from version 1.1, an older one refuses to start with it. `listen` takes `unix:/path` too,
+slow query or another service, more are started, up to `max-workers`. It stops earlier by itself: at 80 %
+of the database's `max_connections`, which the worker asks for, and when the memory gets short. A worker with nothing
+to do gives the memory of its requests back. A page that takes longer than `request-timeout` seconds is ended and
+named in the log; a job that needs longer belongs in the queue. These need version 1.2 of the server, an older one
+refuses to start with them; a reload brings in a new version of it too. `listen` takes `unix:/path` too,
 which is about 40 % faster than TCP. The other options are in the server's README.
 
 **Everything under "What changes for your code" above applies**: statics, `die()`, `header()`, routes at boot. While
@@ -4144,6 +4148,8 @@ As a service, `/etc/systemd/system/myapp.service`:
 
 ```ini
 [Service]
+# How many connections may wait for a worker: the kernel's 4096 are gone when thousands of visitors come at once. The + is for root.
+ExecStartPre=-+/bin/sh -c 'read n < /proc/sys/net/core/somaxconn; [ "$$n" -ge 16384 ] || echo 16384 > /proc/sys/net/core/somaxconn'
 ExecStart=/usr/bin/php /var/www/myapp/zFramework/vendor/bin/app-server /var/www/myapp/server.json --listen=unix:/run/myapp/app.sock
 ExecReload=/bin/kill -HUP $MAINPID
 RuntimeDirectory=myapp

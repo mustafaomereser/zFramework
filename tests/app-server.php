@@ -145,6 +145,13 @@ test('without its database a page is a 503, and the worker lives on', function (
     same($pid, $ask('pid'), 'the same worker');
 });
 
+test('it knows how many workers the database has connections for', function () {
+    $code = 'include ' . var_export(FRAMEWORK_PATH . '/Kernel/app-server.php', true) . '; $app = new App; echo json_encode($app->maxWorkers()), " "; $db = new zFramework\Core\Facades\DB; $db->prepare("SELECT 1"); $max = (int) $db->prepare("SELECT @@max_connections")->fetch(PDO::FETCH_NUM)[0]; $n = $app->maxWorkers(); echo json_encode($n >= 1 && $n <= $max * 0.8);';
+    $answer = (string) shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>&1');
+    if (str_contains($answer, 'SQLSTATE')) skip('no mysql');
+    contains('null true', $answer);
+});
+
 test('an upload arrives, and a line break does not get into a header', function () use ($port) {
     $ask = function (string $path, array|string|null $body = null) use ($port): string {
         $ch = curl_init("http://127.0.0.1:$port$path");
