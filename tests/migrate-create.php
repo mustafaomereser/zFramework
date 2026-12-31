@@ -58,7 +58,7 @@ foreach (['mysql', 'pgsql'] as $driver) {
         file_put_contents("$runner.in", $answers);
         return preg_replace('/\e\[[\d;]*m/', '', (string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($runner) . " $command < " . escapeshellarg("$runner.in") . ' 2>&1'));
     };
-    $migrate = fn(string $flags = '') => $terminal("db migrate --path=$folder $flags");
+    $migrate = fn(string $flags = '', string $answers = '') => $terminal("db migrate --path=$folder $flags", $answers);
 
     $declare = function (string $class, string $table, string $columns, string $more = '') use ($dir, $folder) {
         file_put_contents("$dir/$class.php", "<?php\nnamespace Database\\Migrations\\$folder;\n\nclass $class\n{\n    static \$table = '$table';\n    static \$db = 'zf_create';\n    $more\n    public static function columns()\n    {\n        return $columns;\n    }\n}\n");
@@ -138,7 +138,7 @@ foreach (['mysql', 'pgsql'] as $driver) {
         unset($db);
 
         $declare('Change', 'changing', "['id' => ['bigint', 'primary'], 'name' => ['varchar:90', 'unique'], 'n' => ['varchar:10', 'default:9'], 'fresh' => ['int', 'default:4'], 'seen' => ['datetime', 'nullable']]");
-        $out = $migrate();
+        $out = $migrate('--no-ask');
         falsy((bool) preg_match('/error|FAILED|ERR:/i', $out), $out);
 
         $db   = $open();
@@ -156,6 +156,96 @@ foreach (['mysql', 'pgsql'] as $driver) {
         truthy(str_starts_with($db->query('SELECT seen FROM changing')->fetchColumn(), '2001'), 'onupdate is gone with its flag');
         $db->exec("INSERT INTO changing (name) VALUES ('second')");
         same(2, (int) $db->query('SELECT MAX(id) FROM changing')->fetchColumn(), 'the key still counts');
+    });
+
+    test("[$driver] a column taken out is dropped on a yes, and kept without one", function () use ($clear, $declare, $migrate, $open, $columns, $dir) {
+        $clear();
+        $declare('Ask', 'asking', "['id' => ['primary'], 'name' => ['varchar:20'], 'optional' => ['int', 'nullable'], 'needed' => ['varchar:20', 'required']]");
+        $migrate();
+        $open()->exec("INSERT INTO asking (name, needed) VALUES ('kept', 'data')");
+        $all = ['id', 'name', 'optional', 'needed'];
+
+        # Nothing typed, then a no: the column stays, and so does what is in it.
+        foreach (['', "N\n"] as $answer) {
+            $declare('Ask', 'asking', "['id' => ['primary'], 'name' => ['varchar:20']]");
+            $out = $migrate('', $answer);
+            same($all, array_keys($columns($open(), 'asking')), $out);
+            contains('`optional`, `needed`', $out);
+            contains('`needed`: NOT NULL without a default', $out);
+            same('data', $open()->query('SELECT needed FROM asking')->fetchColumn());
+        }
+
+        # Up to date by now: it is said again, not asked again.
+        touch("$dir/Ask.php", time() - 60);
+        $out = $migrate('', "Y\n");
+        contains('is up to date', $out);
+        contains('--no-ask', $out);
+        same($all, array_keys($columns($open(), 'asking')), $out);
+
+        $declare('Ask', 'asking', "['id' => ['primary'], 'name' => ['varchar:20'], 'needed' => ['varchar:20', 'required']]");
+        $out = $migrate('', "Y\n");
+        same(['id', 'name', 'needed'], array_keys($columns($open(), 'asking')), $out);
+
+        $declare('Ask', 'asking', "['id' => ['primary'], 'name' => ['varchar:20']]");
+        $migrate();
+        touch("$dir/Ask.php", time() - 60);
+        $out = $migrate('--no-ask');
+        contains('is up to date', $out);
+        same(['id', 'name'], array_keys($columns($open(), 'asking')), $out);
+        same('kept', $open()->query('SELECT name FROM asking')->fetchColumn());
+    });
+
+    test("[$driver] a pipe nobody writes to is not waited for", function () use ($clear, $declare, $migrate, $open, $columns, $runner, $folder) {
+        $clear();
+        $declare('Pipe', 'piped', "['id' => ['primary'], 'old' => ['int', 'nullable']]");
+        $migrate();
+        $declare('Pipe', 'piped', "['id' => ['primary']]");
+
+        $started = microtime(true);
+        $process = proc_open([PHP_BINARY, $runner, 'db', 'migrate', "--path=$folder"], [['pipe', 'r'], ['file', "$runner.out", 'w'], ['file', "$runner.out", 'a']], $pipes);
+        while (proc_get_status($process)['running'] && microtime(true) - $started < 20) usleep(50000);
+        $waited = proc_get_status($process)['running'];
+        if ($waited) proc_terminate($process);
+        fclose($pipes[0]);
+        proc_close($process);
+        $out = (string) file_get_contents("$runner.out");
+        @unlink("$runner.out");
+
+        falsy($waited, $out);
+        contains('kept', $out);
+        same(['id', 'old'], array_keys($columns($open(), 'piped')), $out);
+    });
+
+    test("[$driver] two migrations of one table do not call each other's columns their own to drop", function () use ($clear, $declare, $migrate, $open, $columns) {
+        $clear();
+        $declare('ShareA', 'shared', "['id' => ['primary'], 'a' => ['int', 'nullable']]");
+        $declare('ShareB', 'shared', "['b' => ['int', 'nullable']]");
+        $migrate();
+        $out = $migrate('--force --no-ask');
+        $have = array_keys($columns($open(), 'shared'));
+        sort($have);
+        same(['a', 'b', 'id'], $have, $out);
+    });
+
+    test("[$driver] an index that is there as declared is left alone", function () use ($clear, $declare, $migrate, $open, $indexes, $index) {
+        $clear();
+        $table = fn(string $more) => "['id' => ['primary'], 'a' => ['int', 'index:pair'], 'b' => ['int', 'index:pair'], 'c' => ['varchar:20', 'unique'], 'd' => ['text', 'fulltext:words'], 'e' => ['int', 'index']$more]";
+        $declare('Same', 'same_index', $table(''));
+        $migrate();
+        $before = $indexes($open(), 'same_index');
+
+        $out = $migrate('--force');
+        same($before, $indexes($open(), 'same_index'), $out);
+        falsy(str_contains($out, 'index key'), $out);
+
+        # One of them changes: it alone is built again.
+        $declare('Same', 'same_index', str_replace("'e' => ['int', 'index']", "'e' => ['int', 'index:pair']", $table(", 'f' => ['int', 'index']")));
+        $out  = $migrate();
+        $have = $indexes($open(), 'same_index');
+        same('(a, b, e)', $have[$index('same_index', 'idx_pair')] ?? null, $out . json_encode($have));
+        same('(f)', $have[$index('same_index', 'idx_f')] ?? null, json_encode($have));
+        falsy(isset($have[$index('same_index', 'idx_e')]), json_encode($have));
+        falsy(str_contains($out, 'unique_c') || str_contains($out, 'fulltext_words'), $out);
     });
 
     test("[$driver] the same index name on two tables is two indexes", function () use ($clear, $declare, $migrate, $open, $indexes) {

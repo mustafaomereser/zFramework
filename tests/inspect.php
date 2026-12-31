@@ -80,12 +80,16 @@ foreach ($servers as $label => $server) {
         same(['zf_books.old'], $state['drop']);
         same(1, count($state['index']), json_encode($state['index']));
 
-        contains('drops zf_books.old', $run('inspect', 'ready'));
+        contains('no migration has zf_books.old', $run('inspect', 'ready'));
 
         # It said so and did nothing.
         same($state, $json('status')['migrations']['zf_inspect']);
 
+        # The column nobody declares waits for an answer; everything else is done.
         $out = $run('db', 'migrate');
+        same(array_replace($clean, ['drop' => ['zf_books.old']]), $json('status')['migrations']['zf_inspect'], $out);
+
+        $out = $run('db', 'migrate', '--no-ask');
         same($clean, $json('status')['migrations']['zf_inspect'], $out);
     });
 
@@ -95,7 +99,7 @@ foreach ($servers as $label => $server) {
         foreach ([$without, $with] as $columns) {
             sleep(1); # the up-to-date check compares whole seconds
             $migration('Books', 'zf_books', 'zf_inspect', $columns);
-            $out = $run('db', 'migrate');
+            $out = $run('db', 'migrate', '--no-ask');
         }
 
         same([], $json('status')['migrations']['zf_inspect']['add'], $out);

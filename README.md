@@ -936,8 +936,8 @@ static $suggested_indexes = [
 ```
 
 `db migrate` creates each as `idx_<name>` in exactly that column order, which `index:group_name` can
-not do: it follows the order the columns are declared in. It drops every index of a table it migrates
-and creates the declared ones: an index in neither place does not survive it.
+not do: it follows the order the columns are declared in. An index that is there as declared is left
+alone, one that differs is built again, and one that is in neither place does not survive a migrate.
 
 **Non auto-increment primary keys:**
 
@@ -964,6 +964,7 @@ php terminal db migrate --fresh           # drop every MIGRATED table and re-run
 php terminal db migrate --fresh --seed    # drop + migrate + seed
 php terminal db migrate --module=blog     # only migrate the 'blog' module
 php terminal db migrate --all             # include all modules
+php terminal db migrate --no-ask          # drop the columns the migration no longer has without asking
 php terminal db migrate --convert-charset # bring existing text columns and the table default to $charset
 php terminal db diff                      # what the database and the migrations disagree on; changes nothing
 php terminal db diff --prune              # the same list, then asks and drops the tables and columns with no migration
@@ -983,7 +984,7 @@ flowchart TB
 
     subgraph Apply["2 · the table"]
         direction LR
-        F["each column<br/>ADD, or MODIFY<br/>if it exists"] --> G["every index dropped,<br/>declared ones created:<br/>unique · index ·<br/>$suggested_indexes"] --> H["columns not in<br/>the migration<br/>dropped"] --> I["table default<br/>collation, with<br/>--convert-charset"] --> J["storage engine ·<br/>PostgreSQL<br/>onupdate triggers"]
+        F["each column<br/>ADD, or MODIFY<br/>if it exists"] --> G["indexes that differ<br/>from the declared ones:<br/>unique · index ·<br/>$suggested_indexes"] --> H["columns not in<br/>the migration: asks,<br/>then drops"] --> I["table default<br/>collation, with<br/>--convert-charset"] --> J["storage engine ·<br/>PostgreSQL<br/>onupdate triggers"]
     end
 
     subgraph Finish["3 · afterwards"]
@@ -998,9 +999,25 @@ Without `--convert-charset` a collation that differs is only reported, and count
 of the run. An index that is neither on a column (`unique`, `index`) nor in `$suggested_indexes` does
 not survive a migrate of its table.
 
+**A column taken out of a migration is not dropped until somebody says so.** The migrate names the
+columns and asks; anything but `Y` keeps them. Where nobody can answer (a deploy script, cron, CI, the
+web terminal) they stay and are listed, on every run after that too. `--no-ask` drops them without the
+question, data included, also from a table that is otherwise up to date; that is the flag for a deploy
+that means it. A column that stays and is `NOT NULL` without a default is pointed out: the application
+no longer fills it, so an insert fails. Renaming a column in a migration is an add and a leftover: copy
+the data over before the old one goes. `--fresh` does not ask, it drops the whole table.
+
+Two migrations may share a table. Neither treats the other's columns as leftovers.
+
+**On a large table** a change is made without stopping reads and writes where the server can: MySQL is
+asked for `ALGORITHM=INSTANT`, then for `LOCK=NONE`, and only then for the copy that holds writes, which
+is announced from about 100,000 rows. A change of type is the usual one that needs it. PostgreSQL adds
+and drops a column at once and builds an index of an existing table `CONCURRENTLY`; a change of type
+that rewrites the table holds it. `ALTER TABLE ... ENGINE` runs only when the engine differs.
+
 `db diff` reads every migration, modules included, and lists per connection: tables with no
-migration (`db migrate` leaves them alone), columns with no migration (**the next `db migrate` of
-that table drops them**, so read this first), tables and columns the migrations have but the
+migration (`db migrate` leaves them alone), columns with no migration (the next `db migrate` of
+that table asks to drop them, and with `--no-ask` does), tables and columns the migrations have but the
 database does not, and collations that differ from `$charset` / `charset:` - those `--convert-charset`
 would convert apart from those it refuses. `--db=x` compares one connection, `--path=sub` one folder
 of migrations.
@@ -2360,6 +2377,7 @@ php terminal db migrate --fresh
 php terminal db migrate --fresh --seed
 php terminal db migrate --module=blog
 php terminal db migrate --all             # include all modules
+php terminal db migrate --no-ask          # drop columns the migrations no longer have without asking
 php terminal db diff [--prune]            # tables/columns the migrations and the database disagree on; --prune asks, then drops the extras
 php terminal db seed
 php terminal db backup
@@ -2883,7 +2901,7 @@ php terminal inspect map           # the tables, how big they are, what points a
 ```
 
 None of them changes anything. `status` says what the next `db migrate` would do, and names the
-columns it would **drop** apart from the rest. A type or default that differs is only seen for a
+columns it would ask to **drop** apart from the rest. A type or default that differs is only seen for a
 table this machine has migrated before. The queries come from the Profiling module (§19).
 
 `ready` marks each line `ok`, `warn` or `fail`: debug still on, no crypt key, a folder that is not

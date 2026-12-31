@@ -66,7 +66,7 @@ class Inspect
                 continue;
             }
 
-            foreach (['create' => 'creates', 'add' => 'adds', 'change' => 'changes', 'index' => 'indexes', 'drop' => 'DROPS, data included'] as $kind => $label) if ($state[$kind]) {
+            foreach (['create' => 'creates', 'add' => 'adds', 'change' => 'changes', 'index' => 'indexes', 'drop' => 'asks to drop, data included (--no-ask does not ask)'] as $kind => $label) if ($state[$kind]) {
                 $waiting = true;
                 Terminal::text("\n[color=" . ($kind === 'drop' ? 'red' : 'yellow') . "]`$connection`: db migrate {$label}[/color]");
                 foreach ($state[$kind] as $item) Terminal::text("-> $item");
@@ -356,7 +356,7 @@ class Inspect
 
             $waiting = count($state['create']) + count($state['add']) + count($state['change']) + count($state['index']);
             $waiting ? $check('fail', "database `$connection`: $waiting migration change(s) have not run", 'php terminal inspect status, then php terminal db migrate') : $check('ok', "database `$connection` matches its migrations");
-            if ($state['drop']) $check('warn', "the next db migrate drops " . implode(', ', $state['drop']), 'with the data in them; php terminal db backup first');
+            if ($state['drop']) $check('warn', "no migration has " . implode(', ', $state['drop']), 'the next db migrate asks to drop them, and with --no-ask drops them with their data; php terminal db backup first');
             if (Db::defaultAdmin($connection)) $check('fail', 'admin@localhost.com still signs in with the password admin', 'change it, or delete the user');
         }
 

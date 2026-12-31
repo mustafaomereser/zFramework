@@ -582,7 +582,7 @@ php terminal make model|mongomodel|controller|request|middleware|migration|seede
        [--resource] [--module=blog] [--table=x] [--dbname=x]
 
 # Database
-php terminal db migrate [--fresh] [--force] [--convert-charset] [--seed] [--all] [--module=blog] [--db=x] [--path=x]
+php terminal db migrate [--fresh] [--force] [--no-ask] [--convert-charset] [--seed] [--all] [--module=blog] [--db=x] [--path=x]   # asks before dropping a column; nobody to answer = kept and listed; --no-ask drops
 php terminal db diff [--prune] [--db=x] [--path=x]   # tables/columns with no migration, migrated ones not in the db, collations that differ. Read-only without --prune; --prune asks Y, then drops the first two (no flag skips the question; refused in the web terminal or if a migration cannot be read)
 php terminal db seed [--db=x]
 php terminal db backup [--compress] [--separate]

@@ -282,7 +282,8 @@ Types: `primary int bigint smallint tinyint bool varchar:N char:N text longtext 
 decimal float real date datetime time`.
 Flags: `required nullable unique[:index_name] index[:name] fulltext[:name] primary[:noincrement] default:VAL charset:X onupdate`
 (`onupdate` takes no value — it appends ON UPDATE CURRENT_TIMESTAMP).
-Migrations are idempotent — they add and drop columns on an existing table.
+Migrations are idempotent — they add columns to an existing table, and ask before dropping one
+(`--no-ask` does not; where nobody can answer the column stays).
 
 ### Controller + Request
 

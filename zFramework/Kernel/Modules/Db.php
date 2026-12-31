@@ -500,7 +500,7 @@ class Db
 
             $sections = [
                 ['Tables with no migration', 'db migrate leaves them alone', 'yellow', $orphanTables],
-                ['Columns with no migration', 'the next db migrate of that table DROPS them', 'red', array_map(fn($orphan) => implode('.', $orphan), $orphans)],
+                ['Columns with no migration', 'the next db migrate of that table asks to drop them', 'red', array_map(fn($orphan) => implode('.', $orphan), $orphans)],
                 ['Tables not in the database', 'db migrate creates them', 'blue', $missingTables],
                 ['Columns not in the database', 'db migrate adds them', 'blue', $missingColumns],
                 ['Charset differs', 'db migrate --convert-charset converts them', 'yellow', $charsetDiffers],
@@ -807,10 +807,149 @@ class Db
     }
 
     /**
+     * Columns of a table that no migration of it declares. A table may have more
+     * than one: read alone, each would call the other's columns its own to drop.
+     *
+     * Case-insensitively, as MySQL names columns: `email` renamed to `Email` in the
+     * migration is the same column.
+     *
+     * @param object   $class       The migration being run.
+     * @param string   $table
+     * @param string[] $present     The columns the table has.
+     * @param string   $connection  What the migration's $db said before --db.
+     * @return string[]
+     */
+    private static function undeclared(object $class, string $table, array $present, string $connection): array
+    {
+        $left = fn(object $class, array $present) => array_filter($present, fn($column) => !isset(array_change_key_case(self::declaredColumns($class, $class::columns()), CASE_LOWER)[strtolower($column)]));
+
+        if (!$present = $left($class, $present)) return [];
+
+        foreach (self::migrations() as $key => $tables) if (in_array($key, [$connection, $class::$db], true))
+            foreach ($tables as $name => $classes) if (strcasecmp($name, $table) === 0)
+                foreach ($classes as $sibling) $present = $left($sibling, $present);
+
+        return array_values($present);
+    }
+
+    /**
+     * Say which columns stayed, and which of them will stop an insert: the
+     * application no longer knows the column, so it will not fill it.
+     */
+    private static function keepColumns(string $table, array $columns): void
+    {
+        Terminal::text('[color=yellow]-> `' . implode('`, `', $columns) . '`: not in the migration, kept. Run again with --no-ask to drop, data included.[/color]');
+
+        $required = self::$db->prepare(self::pg()
+            ? "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = :t AND is_nullable = 'NO' AND column_default IS NULL AND is_identity = 'NO' AND is_generated = 'NEVER'"
+            : "SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = :t AND is_nullable = 'NO' AND column_default IS NULL AND extra NOT LIKE '%auto_increment%' AND extra NOT LIKE '%GENERATED%'", ['t' => $table])->fetchAll(\PDO::FETCH_COLUMN);
+
+        if ($required = array_intersect($columns, $required))
+            Terminal::text('[color=red]   `' . implode('`, `', $required) . '`: NOT NULL without a default, so an insert that leaves it out fails. Drop it, or let it be NULL.[/color]');
+    }
+
+    private static function dropColumns(string $table, array $columns): void
+    {
+        foreach ($columns as $column) try {
+            self::alter($table, 'ALTER TABLE ' . self::quote($table) . ' DROP COLUMN ' . self::quote($column));
+            Terminal::text("[color=yellow]Dropped column: $column" . '[/color]');
+        } catch (\PDOException $e) {
+            Terminal::text("[color=red]Column stays: $column - " . $e->getMessage() . '[/color]');
+        }
+    }
+
+    /**
+     * Change a table that is in use. MySQL is asked for the way that leaves reads and
+     * writes running; what cannot be done like that is done the slow way, and said
+     * first when there are enough rows to notice.
+     *
+     * PostgreSQL has no such request: adding and dropping a column is instant there,
+     * and a change of type that rewrites the table holds it either way.
+     */
+    private static function alter(string $table, string $sql): void
+    {
+        $sql = rtrim($sql, '; ');
+        if (!self::pg()) {
+            # Whatever INSTANT was refused for, the next one runs into it again or does not mind.
+            try {
+                self::$db->prepare("$sql, ALGORITHM=INSTANT");
+                return;
+            } catch (\PDOException) {
+            }
+
+            try {
+                self::$db->prepare("$sql, LOCK=NONE");
+                return;
+            } catch (\PDOException $e) {
+                # Not without a lock (1845, 1846). Anything else is about the change itself.
+                if (!in_array((int) ($e->errorInfo[1] ?? 0), [1845, 1846], true)) throw $e;
+            }
+
+            $rows = (int) self::$db->prepare('SELECT table_rows FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = :t', ['t' => $table])->fetchColumn();
+            if ($rows >= 100000) Terminal::text("[color=yellow]This one copies `$table` (about " . number_format($rows) . ' rows): writes to it wait until it is done.[/color]');
+        }
+
+        self::$db->prepare($sql);
+    }
+
+    private static function quote(string $identifier): string
+    {
+        $q = self::pg() ? '"' : '`';
+        return $q . str_replace($q, $q . $q, $identifier) . $q;
+    }
+
+    /**
+     * A table's indexes but its primary key: name => indexSignature(), or '' for one
+     * a migration would not have written like that.
+     */
+    private static function indexes(string $table): array
+    {
+        $indexes = [];
+
+        if (self::pg()) {
+            $rows = self::$db->prepare("SELECT c.relname AS name, i.indisunique AS uniq, i.indisvalid AND i.indpred IS NULL AS plain, m.amname AS kind, obj_description(c.oid, 'pg_class') AS note,
+                (SELECT string_agg(a.attname, ',' ORDER BY k.n) FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, n) JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum) AS columns
+                FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_am m ON m.oid = c.relam
+                WHERE i.indrelid = to_regclass(:t) AND NOT i.indisprimary", ['t' => self::quote($table)])->fetchAll(\PDO::FETCH_ASSOC);
+
+            foreach ($rows as $row) $indexes[$row['name']] = match (true) {
+                !$row['plain'] || $row['plain'] === 'f' => '',
+                $row['kind'] === 'gin'   => (string) $row['note'],
+                $row['kind'] === 'btree' => self::indexSignature($row['uniq'] && $row['uniq'] !== 'f' ? 'unique_' : '', explode(',', (string) $row['columns'])),
+                default                  => '',
+            };
+
+            return $indexes;
+        }
+
+        $found = [];
+        foreach (self::$db->prepare("SHOW INDEX FROM $table")->fetchAll(\PDO::FETCH_ASSOC) as $row) if ($row['Key_name'] !== 'PRIMARY') {
+            $found[$row['Key_name']]['kind']      = $row['Index_type'] === 'FULLTEXT' ? 'fulltext_' : ($row['Non_unique'] ? '' : 'unique_');
+            $found[$row['Key_name']]['columns'][] = $row['Column_name'];
+            # A prefix, an expression or a hidden one: not what a migration writes.
+            if ($row['Sub_part'] || !$row['Column_name'] || ($row['Visible'] ?? 'YES') === 'NO' || ($row['Collation'] ?? 'A') === 'D') $found[$row['Key_name']]['odd'] = true;
+        }
+        foreach ($found as $name => $index) $indexes[$name] = isset($index['odd']) ? '' : self::indexSignature($index['kind'], $index['columns']);
+
+        return $indexes;
+    }
+
+    /**
+     * An index said in one line, for comparing the one that is there with the one
+     * the migration asks for.
+     */
+    private static function indexSignature(string $key, array $columns): string
+    {
+        $kind = str_starts_with($key, 'unique_') ? 'unique' : (str_starts_with($key, 'fulltext_') ? 'fulltext' : 'index');
+        return "$kind:" . strtolower(implode(',', $columns));
+    }
+
+    /**
      * Description: Migrate database
-     * Usage: php terminal db migrate [--fresh] [--force] [--convert-charset] [--seed] [--all] [--module=blog] [--db=default] [--path=sub]
+     * Usage: php terminal db migrate [--fresh] [--force] [--no-ask] [--convert-charset] [--seed] [--all] [--module=blog] [--db=default] [--path=sub]
      * @param --fresh            (optional) drop all tables and re-migrate
      * @param --force            (optional) force migration even if unchanged
+     * @param --no-ask           (optional) drop the columns the migration no longer has without asking
      * @param --convert-charset  (optional) bring existing text columns and the table default to the migration's collation
      * @param --seed             (optional) run seeders after migrate
      * @param --all              (optional) include all module migrations
@@ -826,6 +965,7 @@ class Db
         $migrate_fresh      = in_array('--fresh', Terminal::$parameters) ?? false;
         $migrate_force      = in_array('--force', Terminal::$parameters) ?? false;
         $migrate_convert    = in_array('--convert-charset', Terminal::$parameters);
+        $no_ask             = in_array('--no-ask', Terminal::$parameters);
         $charset_pending    = 0;
         $init_column_name   = "table_initilazing";
         $types              = [3 => ['not changed.', 'dark-gray'], 1 => ['added', 'green'], 2 => ['modified', 'yellow'], 0 => ['FAILED - see the error above', 'red']];
@@ -871,7 +1011,6 @@ class Db
 
         foreach ($migrations as $migration) {
             $last_modify     = filemtime($migration);
-            $drop_columns    = [];
             $touch_columns   = [];
             $table_failed    = false;
             $cleared_indexes = [];
@@ -885,6 +1024,7 @@ class Db
 
             $class = new $class;
 
+            $written_for = $class::$db;
             if (isset(Terminal::$parameters['--db'])) $class::$db = Terminal::$parameters['--db'];
 
             if (!isset($GLOBALS['databases']['connections'][$class::$db])) {
@@ -919,7 +1059,6 @@ class Db
 
             if ($fresh && !$created) {
                 self::$db->prepare("CREATE TABLE $table ($init_column_name int DEFAULT 1 NOT NULL)" . ($charset && !self::pg() ? " CHARACTER SET " . strtok($charset, '_') . " COLLATE $charset" : null));
-                $drop_columns[] = $init_column_name;
             }
             #endregion
 
@@ -938,17 +1077,26 @@ class Db
             # changed" for good and never came.
             $missing = $fresh ? [] : array_diff_key(array_change_key_case(self::declaredColumns($class, $columns), CASE_LOWER), $existing);
 
+            # The other way round: in the table and in no migration of it. The column a
+            # table is created with is the framework's own, and goes without a question.
+            $undeclared = $fresh ? [] : self::undeclared($class, $table, $tableColumns, $written_for);
+            $undeclared = array_values(array_diff($undeclared, [$init_column_name]));
+
             if (!($fresh || $missing || $migrate_force || $convert['columns'] || $convert['default']) && strtotime($last_migrate['tables'][$table]['date'] ?? 0) > $last_modify) {
                 Terminal::text("\n[color=green]`" . self::$dbname . ".$table` is up to date.[/color]");
+                # Kept by an earlier run. Asked once is enough; --no-ask is the answer.
+                if ($undeclared && !$no_ask) self::keepColumns($table, $undeclared);
+                elseif ($undeclared) {
+                    self::dropColumns($table, $undeclared);
+                    self::$db->forgetScheme();
+                }
                 continue;
             }
 
             #region: detect indexes
             $indexes = [];
             if (!$created) try {
-                if (self::pg()) foreach (self::$db->prepare("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = :t", ['t' => $table])->fetchAll(\PDO::FETCH_COLUMN) as $index) {
-                    if (!str_ends_with($index, '_pkey')) $indexes[$index] = $index;
-                } else foreach (self::$db->prepare("SHOW INDEX FROM $table")->fetchAll(\PDO::FETCH_ASSOC) as $index) if ($index['Key_name'] != 'PRIMARY') $indexes[$index['Key_name']] = $index['Key_name'];
+                $indexes = self::indexes($table);
             } catch (\PDOException $e) {
                 Terminal::text("\n[color=yellow]`" . self::$dbname . ".$table` cannot access indexes.[/color]");
             }
@@ -957,14 +1105,6 @@ class Db
             $columns = self::declaredColumns($class, $columns);
 
             Terminal::text("\n[color=green]`" . self::$dbname . ".$table` migrating:[/color]");
-
-            # detect dropped columns
-            # Case-insensitively, as MySQL names columns: `email` renamed to `Email`
-            # in the migration is the same column, and comparing bytes put it on the
-            # drop list - ADD failed (exists), MODIFY passed, DROP took the data.
-            $declared     = array_change_key_case($columns, CASE_LOWER);
-            foreach ($tableColumns as $column) if (!isset($declared[strtolower($column)])) $drop_columns[] = $column;
-            #
 
             $queue_index_list = $definitions = $touch_columns = [];
             foreach ($columns as $column => $parameters) $definitions[$column] = self::definition($column, $parameters, $queue_index_list, $touch_columns);
@@ -989,7 +1129,8 @@ class Db
                     $buildSQL = str_replace(['  ', ' ;'], [' ', ';'], ("ALTER TABLE $table ADD $column " . (@$data['type'] . (self::pg() ? null : self::charsetClause($table, $column, $data, $charset, $current_charsets)) . @$data['nullstatus'] . @$data['default'] . @$data['index']) . $position . (isset($data['extras']) ? ", " . implode(', ', $data['extras']) : null) . ";"));
                     while ($result['loop'] == true) {
                         try {
-                            self::$db->prepare($buildSQL);
+                            if ($fresh) self::$db->prepare($buildSQL);
+                            else self::alter($table, $buildSQL);
                             # insert edildiği anlamına geliyor.
                             if ($result['status'] == 0) $result['status'] = 1;
                             #
@@ -1063,7 +1204,16 @@ class Db
             #endregion
 
             #region: index management
-            foreach ($indexes as $index) try {
+            # One that is there as declared is left alone: dropping and building every
+            # index again is the slowest thing a migrate can do to a large table, and
+            # its queries went without them meanwhile.
+            foreach ($queue_index_list as $index_key => $index_columns) {
+                $name = self::indexName($table, $index_key);
+                if (!isset($indexes[$name]) || $indexes[$name] !== self::indexSignature($index_key, $index_columns)) continue;
+                unset($indexes[$name], $queue_index_list[$index_key]);
+            }
+
+            foreach (array_keys($indexes) as $index) try {
                 self::$db->prepare(self::pg() ? "DROP INDEX \"$index\"" : "ALTER TABLE $table DROP INDEX $index");
                 $cleared_indexes[] = $index;
             } catch (\Throwable $e) {
@@ -1082,7 +1232,18 @@ class Db
                 $kind     = str_starts_with($index_key, 'unique_') ? 'UNIQUE' : ($fulltext && !self::pg() ? 'FULLTEXT' : '');
                 if (self::pg()) $index_columns = array_map('strtolower', $index_columns);
                 $on       = $fulltext && self::pg() ? ' USING GIN (' . \zFramework\Core\Facades\DB::searchVector($index_columns) . ')' : "($q" . implode("$q, $q", $index_columns) . "$q)";
-                if (!$created || self::pg()) self::$db->prepare("CREATE $kind INDEX $q" . self::indexName($table, $index_key) . "$q ON $q$table$q$on;");
+                $name     = $q . self::indexName($table, $index_key) . $q;
+                # CONCURRENTLY: PostgreSQL holds every write to the table until the index
+                # is built otherwise. MySQL picks the non-blocking way by itself.
+                $online   = self::pg() && !$fresh ? 'CONCURRENTLY ' : '';
+                if (!$created || self::pg()) try {
+                    self::$db->prepare("CREATE $kind INDEX $online$name ON $q$table$q$on;");
+                    if ($fulltext && self::pg()) self::$db->prepare("COMMENT ON INDEX $name IS '" . self::indexSignature($index_key, $index_columns) . "'");
+                } catch (\PDOException $e) {
+                    # Built this way, a failed one stays behind: taking writes, answering nothing.
+                    if ($online) self::$db->prepare("DROP INDEX IF EXISTS $name");
+                    throw $e;
+                }
                 Terminal::text("[color=green]-> added index key `$index_key`[/color][color=dark-gray](" . implode(', ', $index_columns) . ")[/color]");
             } catch (\Throwable $e) {
                 Terminal::text('[color=red]ERR: ' . $e->getMessage() . '[/color]');
@@ -1090,11 +1251,19 @@ class Db
             #endregion
 
             #region: drop columns
-            foreach (array_unique($drop_columns) as $drop) try {
-                self::$db->prepare("ALTER TABLE $table DROP COLUMN $drop");
-                Terminal::text("[color=yellow]Dropped column: $drop" . "[/color]");
-            } catch (\PDOException $e) {
-                Terminal::text("[color=red]Error: Column is can not drop: $drop" . "[/color]");
+            if (isset($existing[$init_column_name])) self::dropColumns($table, [$init_column_name]);
+            if ($undeclared) {
+                $list  = '`' . implode('`, `', $undeclared) . '`';
+                $these = count($undeclared) > 1 ? 'these columns' : 'this column';
+                if (!$no_ask && Ask::possible()) {
+                    $kept = true;
+                    Ask::do("[color=red]$list: in `$table`, not in its migration. Drop $these and the data in " . (count($undeclared) > 1 ? 'them' : 'it') . '?[/color]', function () use ($table, $undeclared, &$kept) {
+                        $kept = false;
+                        self::dropColumns($table, $undeclared);
+                    });
+                    if ($kept) self::keepColumns($table, $undeclared);
+                } elseif ($no_ask) self::dropColumns($table, $undeclared);
+                else self::keepColumns($table, $undeclared);
             }
             #endregion
 
@@ -1111,7 +1280,9 @@ class Db
 
             #region: update storage engine.
             if (!self::pg()) {
-                if (!$created) self::$db->prepare("ALTER TABLE $table ENGINE = '$storageEngine'");
+                # Only a table on another engine: saying the same one again rewrites every row.
+                if (!$created && strcasecmp((string) self::$db->prepare('SELECT ENGINE FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = :t', ['t' => $table])->fetchColumn(), $storageEngine))
+                    self::$db->prepare("ALTER TABLE $table ENGINE = '$storageEngine'");
                 Terminal::text("[color=yellow]`" . self::$dbname . ".$table` storage engine is[/color] [color=blue]`$storageEngine`[/color]");
             }
             #endregion

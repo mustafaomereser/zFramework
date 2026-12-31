@@ -167,7 +167,7 @@ Modifiers: `required` `nullable` `unique:<name>` `index:<name>` `fulltext:<name>
 
 `static $suggested_indexes = ['name' => ['status', 'created_at']];` is written by `/profiling/queries`, with the real column
 names. `db migrate` creates each as `idx_name` in exactly that order (`index:name` follows declared order); `timestamps`/`softDelete` columns work too.
-It drops every undeclared index of a table it migrates.
+It drops every undeclared index of a table it migrates, and leaves one that is there as declared alone.
 
 `unique:user` and `index:find_user` are **named** — two columns sharing a name form one
 composite index. That is what `title` + `user_id` above do, and what `username` + `email` do
@@ -176,7 +176,7 @@ in the shipped `Users` migration.
 `default:(UUID())` — parentheses make it an expression rather than a literal.
 
 ```bash
-php terminal db migrate [--fresh] [--seed] [--module=blog]
+php terminal db migrate [--fresh] [--no-ask] [--seed] [--module=blog]
 ```
 
 Migrations run on MySQL and PostgreSQL alike (the connection's driver decides the dialect):
@@ -196,10 +196,15 @@ column's current collation (never the table default). A table that differs is on
 Same character set = same bytes, but a `unique` column can collide and that column then fails with its data
 intact. ascii/utf8mb3 -> utf8mb4 is allowed; any other change of character set is refused, flag or not.
 
-Migrations are **idempotent, not additive**: re-running adds the columns that are missing and
-**drops the ones no longer in `columns()`**, data included - removing a column from a migration
-removes it from the table on the next `db migrate`. `--fresh` rebuilds every table and loses
-all the data.
+Migrations are **idempotent, not additive**: re-running adds the columns that are missing and **asks to
+drop the ones no longer in `columns()`**, data included. Without a `Y` they stay and are listed: also in a
+deploy script, cron, CI, a pipe (`echo Y |` is not an answer) and the web terminal. `--no-ask` drops them without
+the question - pass it only when the user said the data may go. A kept column that is NOT NULL without a
+default makes inserts fail; the migrate says so. `--fresh` rebuilds every table without asking and loses all
+the data.
+
+Changes to an existing table go through `ALGORITHM=INSTANT`, then `LOCK=NONE`, then a copy that holds writes
+(announced on a large table; a type change usually needs it). PostgreSQL builds its indexes `CONCURRENTLY`.
 
 ## MongoDB models
 

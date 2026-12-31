@@ -77,10 +77,12 @@ $found = function (?string $term, string|array $columns = ['title', 'body']) use
     return array_map(fn($row) => (int) $row['id'], (new DB($testDb))->table($table)->search($columns, $term)->orderBy(['id' => 'ASC'])->get());
 };
 
-test('migrate creates the fulltext indexes, and again on a second run', function () use ($indexes, $migrate) {
-    same(['fulltext_note', 'fulltext_text'], $indexes());
+test('migrate creates the fulltext indexes, and keeps them on a second run', function () use ($indexes, $migrate, $table) {
+    # PostgreSQL names an index per schema, so the table's name is in it.
+    $names = fn() => array_map(fn($name) => str_replace("{$table}_", '', $name), $indexes());
+    same(['fulltext_note', 'fulltext_text'], $names());
     $output = $migrate();
-    same(['fulltext_note', 'fulltext_text'], $indexes(), $output);
+    same(['fulltext_note', 'fulltext_text'], $names(), $output);
 });
 
 test('every word has to be there, in any column and any order', function () use ($found) {
