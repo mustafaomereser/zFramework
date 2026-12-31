@@ -36,8 +36,8 @@ test('layout, sections and nested view() keep their own context', function () us
 });
 
 test('a page that extends a layout ends where the layout does', function () use ($write) {
-    $write('t.endlayout', "<html>@yield('body')</html>\n");
-    $write('t.endpage', "@extends('t.endlayout')\n\n@section('body')\n<b>x</b>\n@endsection\n\n");
+    $write('endlayout', "<html>@yield('body')</html>\n");
+    $write('endpage', "@extends('t.endlayout')\n\n@section('body')\n<b>x</b>\n@endsection\n\n");
     foreach (['compiled', 'cached'] as $how) truthy(str_ends_with(View::view('t.endpage'), '</html>'), $how);
 });
 
