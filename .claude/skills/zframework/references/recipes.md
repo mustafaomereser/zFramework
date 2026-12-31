@@ -497,6 +497,8 @@ php terminal inspect ready               # what is still not fit for a visitor
 - `database/connections.php` → write an **IP, not a hostname** (`localhost` tries IPv6 before
   IPv4 and doubles the wait on a failed connection), and lower `ATTR_TIMEOUT`
 - Enable APCu (GlobalCache uses it)
+- More than ~4000 simultaneous clients: raise `net.core.somaxconn` and FPM's `listen.backlog`
+  together (16384), or nginx answers 502 to what does not fit the queue
 - Full list: README §19, and §20 for RoadRunner
 
 ---
