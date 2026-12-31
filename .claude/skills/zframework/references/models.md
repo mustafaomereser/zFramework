@@ -77,7 +77,8 @@ straight out of the model emits `"update":{},"delete":{},"author":{}` alongside 
 columns. Suppress the closures for anything you serialise or cache:
 
 ```php
-$rows = (new Posts)->closureMode(false)->get();          // no closures at all, with() rows included
+$rows = (new Posts)->closureMode(false)->get();          // no closures at all, with() rows included;
+                                                         // the row insert() returns follows it too
 ```
 
 **2. Closures cannot be serialised**, so a row destined for Redis or a session must be fetched

@@ -278,6 +278,13 @@ test('insert() returns the row shaped as first() shapes it (guard, closures)', f
     same(0, (new ZfPgGuarded)->where('name', 'guarded')->count());
 });
 
+test('insert() after closureMode(false) returns a row without closures', function () {
+    $row = (new ZfPgItem)->closureMode(false)->insert(['title' => 'plain', 'user_id' => 1]);
+    same('plain', $row['title'] ?? null);
+    same([], array_keys(array_filter($row, fn($value) => $value instanceof \Closure)), 'closures would go out in the JSON as {}');
+    (new ZfPgItem)->where('id', $row['id'])->delete();
+});
+
 # ─────────────────────────────────────────────
 # Where the two servers differ and the application should not notice
 # ─────────────────────────────────────────────

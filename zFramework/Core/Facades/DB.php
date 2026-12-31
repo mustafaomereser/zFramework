@@ -1566,10 +1566,11 @@ class DB
             if (is_array($returned)) {
                 # Shaped as first() would shape it: guarded columns out - the
                 # framework's own User guards password - and the per-row
-                # update()/delete() closures on, so the row reads the same on
+                # update()/delete() closures on unless closureMode(false) turned
+                # them off, so the row reads the same on
                 # every driver.
                 foreach ((array) ($this->guard ?? []) as $hidden) unset($returned[$hidden]);
-                $inserted_row = $this->setClosures([$returned])[0];
+                $inserted_row = $this->setClosures ? $this->setClosures([$returned])[0] : $returned;
                 $this->resetBuild();
                 $this->trigger('inserted', $inserted_row);
             } else {

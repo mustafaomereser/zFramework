@@ -2552,6 +2552,8 @@ back.
 
 - **Error pages under RoadRunner are no longer empty.** The report was written into a buffer RoadRunner's package keeps for
   itself: the visitor got a 500 with no body. Under FPM nothing changes.
+- **`insert()` honours `closureMode(false)` on PostgreSQL.** The returned row carried its closures anyway, and an API that
+  sent it out as JSON showed empty `update`, `delete` and relation keys. MySQL was not affected.
 - **A view that does not exist is reported.** `view()` and `@extends` still give an empty page with a 200, but now leave a
   `...-Warning.html` in `error_logs/`, with the page that asked. `@view(...)` stays silent.
 - **New: `php terminal build`** (§14.6), optional: the files every request loads in one, compared before it is kept.
