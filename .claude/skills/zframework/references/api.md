@@ -334,7 +334,8 @@ varying. Detail and the invalidation patterns: **`references/caching.md`**.
 
 ### Log
 ```php
-Log::debug|info|warning|error(string $message, array $context = []): void
+Log::debug|info|warning|error(string $message, array $context = []): void   // the line ends in request=<id>
+\zFramework\Core\RequestId::get(): string   // the incoming X-Request-Id or a made-up one; also in error reports, queued jobs and cURL:: calls
 ```
 `zFramework/storage/logs/Y-m-d.log`. Not the error handler - see `references/infrastructure.md`.
 

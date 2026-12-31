@@ -59,6 +59,10 @@ function errorHandlerRender($data): string
     # true on the first byte the process ever wrote, and stays so.
     if (!$terminal && (defined('ZF_WORKER') || !headers_sent()) && in_array((int) http_response_code(), [0, 200], true)) http_response_code(500);
 
+    # What the visitor can quote and the log can be searched for.
+    $request = \zFramework\Core\RequestId::get();
+    if (!$terminal) \zFramework\Core\Facades\Response::header('X-Request-Id', $request);
+
     $html = null;
 
     # Answered first, logged second: the shipped callback ends in die() on the
@@ -91,8 +95,8 @@ function errorHandlerRender($data): string
     # Production: the visitor learns that something failed and nothing else.
     if (!$debug) {
         $status = max(500, (int) http_response_code());
-        if (Http::wantsJson()) throw new ResponseSignal($status, ['Content-Type' => 'application/json; charset=utf-8'], $render('json')([], false));
-        abort($status, 'An unexpected error occurred. It has been reported; if it persists, contact the administrator.');
+        if (Http::wantsJson()) throw new ResponseSignal($status, ['Content-Type' => 'application/json; charset=utf-8'], $render('json')(['request' => ['id' => $request]], false));
+        abort($status, 'An unexpected error occurred. It has been reported; if it persists, contact the administrator. (' . $request . ')');
     }
 
     return $html ?? '';
@@ -139,7 +143,7 @@ function errorHandlerStream(\Throwable $thrown, int $level): void
 {
     if (!$stream = Report::setting('stream')) return;
 
-    $summary = sprintf('[zFramework] %s: %s in %s:%s', get_class($thrown), $thrown->getMessage(), ...\zFramework\Core\Build::source($thrown->getFile(), $thrown->getLine()));
+    $summary = sprintf('[zFramework] %s: %s in %s:%s', get_class($thrown), $thrown->getMessage(), ...\zFramework\Core\Build::source($thrown->getFile(), $thrown->getLine())) . ' request=' . \zFramework\Core\RequestId::get();
     match ($stream) {
         'syslog' => syslog($level, $summary),
         'stderr' => @file_put_contents('php://stderr', $summary . PHP_EOL),

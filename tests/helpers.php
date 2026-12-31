@@ -276,3 +276,15 @@ test('a request that failed drops what it deferred, except always', function () 
     \zFramework\Core\Facades\Defer::flushRequestState();
     same(['fine', 'always', 'always'], $ran);
 });
+
+test('a log line is one line, and ends in the request id', function () {
+    $file = FRAMEWORK_PATH . '/storage/logs/' . date('Y-m-d') . '.log';
+    $size = is_file($file) ? filesize($file) : 0;
+    \zFramework\Core\RequestId::set('zf-test-request');
+    \zFramework\Core\Facades\Log::error("zf-test\nline", ['n' => 1]);
+    \zFramework\Core\RequestId::set(null);
+
+    $log = (string) file_get_contents($file);
+    file_put_contents($file, substr($log, 0, $size));
+    contains('ERROR: zf-test line {"n":1} request=zf-test-request' . PHP_EOL, substr($log, $size));
+});

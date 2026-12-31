@@ -4,6 +4,7 @@ namespace zFramework\Core\Facades;
 
 use CURLFile;
 use CURLStringFile;
+use zFramework\Core\RequestId;
 
 /**
  * One HTTP request per instance.
@@ -25,6 +26,7 @@ class cURL
     private bool $post        = false;
     private ?string $method   = null;
     private array $headers    = [];
+    private bool $ownHeaders  = false;
 
     /**
      * set url and some options
@@ -112,6 +114,7 @@ class cURL
      */
     public function options(array $options = []): self
     {
+        if (isset($options[CURLOPT_HTTPHEADER])) $this->ownHeaders = true;
         curl_setopt_array($this->handle, $options);
         return $this;
     }
@@ -138,6 +141,10 @@ class cURL
 
         if ($this->method === 'HEAD') curl_setopt($this->handle, CURLOPT_NOBODY, true);
         elseif ($this->method !== null && $this->method !== ($this->post ? 'POST' : 'GET')) curl_setopt($this->handle, CURLOPT_CUSTOMREQUEST, $this->method);
+
+        # So the service called can log the same id. Not over a header list given through
+        # options(), which this would replace.
+        if (!$this->ownHeaders) $this->headers['x-request-id'] ??= 'X-Request-Id: ' . RequestId::get();
 
         if ($this->headers) curl_setopt($this->handle, CURLOPT_HTTPHEADER, array_values($this->headers));
 

@@ -4,6 +4,7 @@ namespace zFramework\Core\Facades;
 
 use zFramework\Core\Facades\Queue\DatabaseDriver;
 use zFramework\Core\Facades\Queue\RedisDriver;
+use zFramework\Core\RequestId;
 
 /**
  * Job queue, kept in Redis or in a database table.
@@ -103,6 +104,7 @@ class Queue
             'queue'     => $queue,
             'pushed_at' => date('Y-m-d H:i:s'),
             'attempts'  => 0,
+            'request'   => RequestId::get(),
         ];
 
         $pushed = self::driver()?->push($entry, max(0, $delay));

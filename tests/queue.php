@@ -13,6 +13,7 @@ use zFramework\Core\Facades\Defer;
 use zFramework\Core\Facades\Lang;
 use zFramework\Core\Facades\Queue;
 use zFramework\Core\Facades\Redis;
+use zFramework\Core\RequestId;
 use zFramework\Kernel\Modules\Queue as Worker;
 use zFramework\Kernel\Terminal;
 
@@ -29,6 +30,7 @@ class ZfTestJob
         Defer::after(fn() => self::$ran[] = 'deferred');
         self::$ran[] = 'job';
     }
+    public function traced(array $payload): void { self::$ran[] = RequestId::get(); }
     public function hangs(array $payload): void { sleep(5); self::$ran[] = 'finished'; }
     public function restarts(array $payload): void { Worker::restart(); self::$ran[] = 'restarted'; }
     public function stops(array $payload): void { posix_kill(getmypid(), SIGTERM); self::$ran[] = 'whole'; }
@@ -125,6 +127,14 @@ foreach ($drivers as $driver => $use) {
         $use();
         ZfTestJob::$ran = [];
         $fn();
+    });
+    $case('a job goes on under the id of the request that pushed it', function () use ($work) {
+        RequestId::set('zf-test-request');
+        Queue::push([ZfTestJob::class, 'traced'], [], 'zf_test');
+        RequestId::set('something-else');
+        $work();
+        same(['zf-test-request'], ZfTestJob::$ran);
+        truthy(RequestId::get() !== 'zf-test-request', 'and the next one does not');
     });
     $push = fn(string $method, string $class = ZfTestJob::class, array $payload = [], int $delay = 0) => Queue::push([$class, $method], $payload, 'zf_test', $delay);
 

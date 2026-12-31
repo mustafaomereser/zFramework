@@ -14,6 +14,7 @@ return function (array $report, bool $debug): string {
         return json_encode([
             'status'  => 500,
             'message' => 'An unexpected error occurred. It has been reported; if it persists, contact the administrator.',
+            'request' => $report['request']['id'],
         ], JSON_UNESCAPED_UNICODE);
     }
 
@@ -36,7 +37,7 @@ return function (array $report, bool $debug): string {
         'status'    => 500,
         'exception' => $chain[0],
         'previous'  => array_slice($chain, 1),
-        'request'   => ['method' => $report['request']['method'], 'url' => $report['request']['url'], 'route' => $report['route'], 'user' => $report['user']],
+        'request'   => ['id' => $report['request']['id'], 'method' => $report['request']['method'], 'url' => $report['request']['url'], 'route' => $report['route'], 'user' => $report['user']],
         'queries'   => $report['queries'],
         'env'       => $report['env'],
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_PRETTY_PRINT);

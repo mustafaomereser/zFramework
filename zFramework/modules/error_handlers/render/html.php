@@ -216,7 +216,7 @@ return (function (array $report): string {
                     <?= $section('Session', $table($req['session'])) ?>
                 </div>
                 <div>
-                    <?= $section('Headers', $table(['Method' => $req['method'], 'URL' => $req['url'], 'IP' => $req['ip']] + $req['headers'])) ?>
+                    <?= $section('Headers', $table(['Request id' => $req['id'], 'Method' => $req['method'], 'URL' => $req['url'], 'IP' => $req['ip']] + $req['headers'])) ?>
                 </div>
             </div>
         </div>

@@ -100,6 +100,7 @@ class Run
         \zFramework\Core\Helpers\Http::class,
         \zFramework\Core\Facades\DB\Analyzer\Analyze::class,
         \zFramework\Core\Profiler::class,
+        \zFramework\Core\RequestId::class,
     ];
 
     /**

@@ -2,6 +2,8 @@
 
 namespace zFramework\Core\Facades;
 
+use zFramework\Core\RequestId;
+
 /**
  * Application log.
  *
@@ -9,7 +11,8 @@ namespace zFramework\Core\Facades;
  *   Log::error('Gateway refused', ['code' => $e->getCode()]);
  *
  * One file per day under storage/logs, appended with LOCK_EX so concurrent
- * requests do not interleave a line. Nothing here is loaded until the first
+ * requests do not interleave a line, and each line ends in the id of the request it
+ * came from. Nothing here is loaded until the first
  * call - a request that never logs does not compile this file.
  *
  * This is not the error handler. Uncaught throwables still go through
@@ -99,7 +102,7 @@ class Log
         # on a single binary byte, and the whole context used to vanish with it.
         $line = '[' . date('Y-m-d H:i:s') . '] ' . strtoupper($level) . ': ' . str_replace(["\r\n", "\n", "\r"], ' ', $message)
             . ($context ? ' ' . json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR) : '')
-            . PHP_EOL;
+            . ' request=' . RequestId::get() . PHP_EOL;
 
         @file_put_contents(self::$dir . '/' . date('Y-m-d') . '.log', $line, FILE_APPEND | LOCK_EX);
     }

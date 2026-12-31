@@ -4,6 +4,7 @@ namespace zFramework\Kernel\Modules;
 
 use zFramework\Core\Facades\Config;
 use zFramework\Core\Facades\Queue as QueueFacade;
+use zFramework\Core\RequestId;
 use zFramework\Kernel\Terminal;
 use zFramework\Run;
 
@@ -111,6 +112,7 @@ class Queue
     {
         self::$current = $entry;
         self::$late    = false;
+        RequestId::set($entry['request'] ?? null);
 
         $label   = QueueFacade::name($entry['job'] ?? '?');
         $started = microtime(true);
@@ -161,6 +163,7 @@ class Queue
         # request to end here, so the signal would only unwind out of the loop and
         # leave the queue unattended. The log is written before it arrives.
         if (!$again && function_exists('errorHandler')) {
+            RequestId::set($entry['request'] ?? null); # resetState() above took it
             try {
                 errorHandler($error);
             } catch (\zFramework\Core\ResponseSignal) {

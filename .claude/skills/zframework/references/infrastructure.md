@@ -183,11 +183,16 @@ Log::info(...)   Log::warning(...)   Log::error(...)
 ```
 
 One file per day at `zFramework/storage/logs/Y-m-d.log`, appended with `LOCK_EX` so concurrent requests
-do not interleave a line. Context is appended as JSON:
+do not interleave a line. Context is appended as JSON, then the id of the request:
 
 ```
-[2026-08-15 07:02:22] WARNING: Page not cached: it contains a csrf token. {"url":"/"}
+[2026-08-15 07:02:22] WARNING: Page not cached: it contains a csrf token. {"url":"/"} request=4f2a91c07be3d815
 ```
+
+`zFramework\Core\RequestId::get()` is that id: the incoming `X-Request-Id` when it is 8-64 of `A-Za-z0-9._:-`,
+otherwise made up on first use. Search every server's log for one to follow a request: error reports, the
+`error.stream` line, queued jobs (a job runs under the id of the request that pushed it) and `cURL::` calls
+(`X-Request-Id` header) all carry it, and an error answers with it. Do not put your own trace id in the context.
 
 **This is not the error handler.** Uncaught throwables still go through `errorHandler()` and
 its error page. `Log` is for what you want to read at 03:00 that was never an exception - a

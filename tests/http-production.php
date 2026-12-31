@@ -75,6 +75,16 @@ if (!$up) {
     return;
 }
 
+test('an error answers with the id its log lines have', function () use ($request) {
+    [, $head, $body] = $request('/zf-test-boom', ['Accept: application/json', 'X-Request-Id: zf-test-request-1']);
+    contains('X-Request-Id: zf-test-request-1', $head);
+    same('zf-test-request-1', json_decode($body, true)['request'] ?? null, $body);
+
+    [, $head, $body] = $request('/zf-test-boom');
+    truthy((bool) preg_match('/^X-Request-Id: ([0-9a-f]{16})\r$/m', $head, $m), $head);
+    contains($m[1], $body);
+});
+
 test('a database that is down is a 503 with Retry-After, as page and as json', function () use ($request) {
     foreach ([[], ['Accept: application/json']] as $headers) {
         [$code, $head, $body] = $request('/zf-test-db', $headers);

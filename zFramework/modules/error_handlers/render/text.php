@@ -33,6 +33,7 @@ return function (array $report, bool $colour = false): string {
 
     $out[] = $c('1', 'Request');
     $out[] = '  ' . $req['method'] . ' ' . $req['url'];
+    $out[] = '  id: ' . $req['id'];
     if ($report['route']) $out[] = '  route: ' . ($report['route']['name'] ?? '—') . ($report['route']['handler'] ? ' → ' . $report['route']['handler'] : '');
     if ($req['ip']) $out[] = '  ip: ' . $req['ip'];
     $out[] = '  user: ' . (is_array($report['user']) ? json_encode($report['user'], JSON_UNESCAPED_UNICODE) : $report['user']);

@@ -63,6 +63,28 @@ test('a path the worker did not receive is refused', function () use ($temporary
     truthy(is_file($path), 'and stays where it was');
 });
 
+test('the request id: the one sent if it is fit for a log, one of our own otherwise, a new one for the next request', function () {
+    $id = \zFramework\Core\RequestId::class;
+    \zFramework\Run::resetState();
+    $own = $id::get();
+    truthy((bool) preg_match('/^[0-9a-f]{16}$/', $own), $own);
+    same($own, $id::get(), 'the same for the whole request');
+
+    try {
+        foreach (['from-the-proxy_1' => true, "two\nlines-of-it" => false, 'short' => false, str_repeat('x', 65) => false] as $sent => $taken) {
+            \zFramework\Run::resetState();
+            $_SERVER['HTTP_X_REQUEST_ID'] = $sent;
+            same($taken, $id::get() === $sent, json_encode($sent));
+        }
+        \zFramework\Run::resetState();
+        $_SERVER['HTTP_X_REQUEST_ID'] = ['an', 'array'];
+        same(16, strlen($id::get()));
+    } finally {
+        unset($_SERVER['HTTP_X_REQUEST_ID']);
+        \zFramework\Run::resetState();
+    }
+});
+
 test('an error page reaches the visitor through the buffer RoadRunner keeps under ours', function () {
     $config = $GLOBALS['framework_config'] ?? null;
     $routes = (new ReflectionClass(\zFramework\Run::class))->getProperty('bootRoutes');

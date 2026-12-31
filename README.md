@@ -2180,11 +2180,28 @@ Log::error('Gateway refused', ['code' => $e->getCode()]);
 ```
 
 One file per day at `storage/logs/Y-m-d.log`, appended with `LOCK_EX` so concurrent requests
-do not interleave a line. Context is written as JSON:
+do not interleave a line. Context is written as JSON, and the line ends in the id of the request:
 
 ```
-[2026-08-15 07:02:22] WARNING: Webhook arrived twice {"id":"evt_129"}
+[2026-08-15 07:02:22] WARNING: Webhook arrived twice {"id":"evt_129"} request=4f2a91c07be3d815
 ```
+
+**The request id** ties together what one request set off. The same one is in its log lines, in its
+error report and the `error.stream` line, in the jobs it pushed (whatever those log, on whichever server
+they run) and in the `X-Request-Id` header of its `cURL::` calls, so another zFramework application that
+is called logs under it too. An error answers with it: as an `X-Request-Id` header, in the JSON body
+and in the message handed to the error page, so a visitor can quote it.
+
+It is the `X-Request-Id` that came with the request (8 to 64 letters, digits, `.`, `_`, `:`, `-`), or one
+made up when something first asks. Anybody can send that header, so it finds log lines and proves
+nothing. To have one in the web server's log as well, let it make the id:
+
+```nginx
+fastcgi_param HTTP_X_REQUEST_ID $request_id;       # php-fpm
+proxy_set_header X-Request-Id $request_id;         # in front of a worker or another server
+```
+
+`RequestId::get()` (`zFramework\Core\RequestId`) reads it.
 
 **This is not the error handler.** Uncaught throwables still go through `errorHandler()` and
 its error page. `Log` is for what you want to read at 03:00 that was never an exception.

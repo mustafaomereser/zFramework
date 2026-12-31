@@ -64,6 +64,16 @@ test('two requests built side by side keep their own url, body and headers', fun
     same(['POST', '/a', 'a', ['n' => 'a']], [$ra['echo']['method'], $ra['echo']['path'], $ra['echo']['headers']['x-who'], $ra['echo']['post']]);
 });
 
+test('the request id goes along, unless the caller sends its own', function () use ($base, $echo) {
+    \zFramework\Core\RequestId::set('zf-test-request');
+    same('zf-test-request', $echo(cURL::set("$base/a"))['echo']['headers']['x-request-id'] ?? null);
+    same('mine', $echo(cURL::set("$base/a")->headers(['X-Request-ID' => 'mine']))['echo']['headers']['x-request-id'] ?? null);
+
+    $own = $echo(cURL::set("$base/a")->options([CURLOPT_HTTPHEADER => ['X-Who: options']]))['echo']['headers'];
+    same('options', $own['x-who'] ?? null, 'a header list given through options() stays');
+    \zFramework\Core\RequestId::set(null);
+});
+
 test('method(): PUT carries the body, HEAD comes back without waiting for one', function () use ($base, $echo) {
     $r = $echo(cURL::set("$base/echo")->method('put')->post('{"x":1}')->headers(['Content-Type' => 'application/json']));
     same(['PUT', '{"x":1}'], [$r['echo']['method'], $r['echo']['body']]);
