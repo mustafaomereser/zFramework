@@ -1,7 +1,9 @@
 version: "3"
 
 server:
-  command: "php zFramework/Kernel/worker.php"
+  # Without the flag opcache never caches a file a deploy wrote less than two seconds
+  # before the worker started, and every request compiles it again.
+  command: "php -d opcache.file_update_protection=0 zFramework/Kernel/worker.php"
   relay: pipes
 
 # `run roadrunner reset|workers|stop` talk to the running server over this.

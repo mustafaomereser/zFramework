@@ -143,6 +143,10 @@ class DB
             # MySQL answers its own end with an error.
         }
 
+        # The builder and its last owner hold each other, and the owner the connection: left
+        # to the garbage collector, a busy worker had a thousand open before it came round.
+        ($GLOBALS['databases']['builders'][$db] ?? null)?->setParent(null);
+
         unset($GLOBALS['databases']['connected'][$db], $GLOBALS['databases']['builders'][$db]);
         $GLOBALS['databases']['connections'][$db] = $GLOBALS['databases']['dsn'][$db];
     }
@@ -205,6 +209,10 @@ class DB
                 # false for it without saying so.
                 $options = [];
                 foreach ($parameters['options'] ?? [] as $option) $options[$option[0]] = $option[1];
+
+                # A worker keeps the handle itself. PHP would keep the socket of every one
+                # discard() ends as well, until the worker has no files left.
+                if (defined('ZF_WORKER')) unset($options[\PDO::ATTR_PERSISTENT]);
 
                 $connection = new \PDO($parameters[0], $parameters[1], ($parameters[2] ?? null), $options);
             } catch (\Throwable $err) {

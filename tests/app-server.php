@@ -41,6 +41,8 @@ Route::pre('/zf-test')->noCSRF()->group(function () {
         return 'ok';
     });
 
+    Route::get('/files', fn() => (string) count(scandir('/proc/self/fd')));
+
     # Everything a visitor can leave behind. /state says what the worker holds.
     Route::get('/state', function () {
         $handler = fn(string $kind) => [("set_{$kind}_handler")(null), ("restore_{$kind}_handler")()][0] !== null;
@@ -131,6 +133,14 @@ test('nothing a visitor changes is there for the next one', function () use ($po
         if (isset($kept['ini'])) $kept['ini'] = array_diff_assoc($after['ini'], $before['ini']);
         same([count($before), []], [count($after), $kept], "after `$one`");
     }
+});
+
+test('a connection that is not kept is closed', function () use ($port) {
+    $ask = fn(string $path) => (string) @file_get_contents("http://127.0.0.1:$port/zf-test/$path", false, stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => 10]]));
+    $ask('leave/connection');
+    $before = (int) $ask('files');
+    for ($i = 0; $i < 20; $i++) $ask('leave/connection');
+    truthy($before > 0 && (int) $ask('files') <= $before + 2, "$before files before, " . $ask('files') . ' after');
 });
 
 test('without its database a page is a 503, and the worker lives on', function () use ($port) {
