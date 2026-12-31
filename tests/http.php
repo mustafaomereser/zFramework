@@ -70,6 +70,28 @@ test('the session cookie carries HttpOnly and SameSite', function () use ($reque
     contains('SameSite=Lax', $m[1]);
 });
 
+test('the language cookie is written when a language is picked, not by every page', function () use ($port) {
+    $name = \zFramework\Core\Facades\Cookie::keyparse('lang');
+    $ask  = function (string $path, ?string $cookie = null) use ($port): array {
+        $ch = curl_init("http://127.0.0.1:$port$path");
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_TIMEOUT => 10, CURLOPT_HTTPHEADER => ['Accept-Language: tr-TR']] + ($cookie ? [CURLOPT_COOKIE => $cookie] : []));
+        $out  = (string) curl_exec($ch);
+        $size = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+        return [substr($out, 0, $size), substr($out, $size)];
+    };
+
+    [$headers, $page] = $ask('/');
+    falsy(str_contains($headers, "$name="), 'nobody picked one');
+    contains('<html lang="tr"', $page, "the browser's own");
+
+    [$headers] = $ask('/language/en');
+    truthy(preg_match('/^Set-Cookie: (' . preg_quote($name, '/') . '=[^;\r\n]+)/mi', $headers, $picked), 'picked: written');
+
+    [$headers, $page] = $ask('/', $picked[1]);
+    contains('<html lang="en"', $page, 'and remembered');
+    falsy(str_contains($headers, "$name="), 'without being sent again');
+});
+
 test('a form round-trip: real token in, wrong token refused', function () use ($request) {
     [, , $body] = $request('/auth');
     truthy(preg_match("/_token' value='([^']+)'/", $body, $m), 'no csrf token on the page');

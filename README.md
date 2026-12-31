@@ -2329,7 +2329,8 @@ The placeholder is `{name}` in braces — `Lang::get()` does a plain `str_replac
 `"{" . $key . "}"`. A `:name` is left in the string exactly as written.
 
 ```php
-Lang::locale('tr');                              // set active locale
+Lang::locale('tr');                              // set active locale and remember it in a cookie
+Lang::locale('tr', false);                       // for this request only
 Lang::get('lang.greeting', ['name' => 'Ali']);   // "Merhaba, Ali!"
 _l('lang.greeting', ['name' => 'Ali']);          // shortcut
 Lang::list();                                    // the locales themselves: ['en', 'tr']
@@ -2341,6 +2342,17 @@ Lang::list();                                    // the locales themselves: ['en
 `Lang::list()` reads the directory names under `resource/lang`, so it answers which
 locales exist — it is what a language switcher iterates over. A missing file makes
 `Lang::get()` return null rather than raising anything.
+
+`App/Middlewares/Language.php` chooses per request: the cookie, else the browser's language, else
+`app.lang`. The cookie is written only when a visitor picks a language (`/language/{lang}`), and
+lasts as long as the browser keeps one (400 days in Chrome). Before 3.6.0 every response sent it again.
+`update` does not touch `App/`; in an older project, pass `false` there yourself:
+
+```php
+Lang::locale(Cookie::get('lang') ?? null, false);
+```
+
+Ask `Lang::currentLocale()` for the language, not the cookie: a visitor who never picked has none.
 
 ---
 

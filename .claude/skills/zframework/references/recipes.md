@@ -445,8 +445,9 @@ resource/lang/en/lang.php   ['greeting' => 'Hello, {name}!']      // placeholder
 ```
 ```php
 _l('lang.greeting', ['name' => 'Ali']);
-Lang::locale('tr');            // switch the active locale (also writes the cookie)
-Lang::currentLocale();
+Lang::locale('tr');            // the visitor picked it: switch, and write the cookie
+Lang::locale('tr', false);     // this request only; what the Language middleware does on every page
+Lang::currentLocale();         // not Cookie::get('lang'): only a visitor who picked has one
 ```
 New language: add it to `config/languages.php` and create `resource/lang/{code}/`.
 Default comes from `config/app.php` → `'lang'`.
