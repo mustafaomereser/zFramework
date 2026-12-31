@@ -126,6 +126,10 @@ class Auth
         self::$accepted = null;
         self::$api_mode = false;
         self::$request  = [];
+
+        # A query somebody began on it and did not finish would be part of the next
+        # visitor's: where() throws on a null, with the conditions before it in place.
+        self::$model    = null;
     }
 
     public static function init()

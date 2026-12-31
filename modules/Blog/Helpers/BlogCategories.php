@@ -6,15 +6,9 @@ use modules\Blog\Models\Categories;
 
 class BlogCategories
 {
-    static $categories;
-    public static function init()
-    {
-        self::$categories = new Categories;
-    }
-
     public static function list($parent_id = 0, $mode = 0)
     {
-        $categories = self::$categories->where('parent_id', $parent_id)->get();
+        $categories = (new Categories)->where('parent_id', $parent_id)->get();
         foreach ($categories as $key => $category) {
             $input_key = "category-" . $category['id'];
 ?>

@@ -71,8 +71,8 @@ class View
     /**
      * Drop everything left over from rendering.
      *
-     * $binds, $directives and $config are registered at boot by providers and
-     * stay; only the state of the render that just happened goes.
+     * $binds, $directives and $config go back to what providers registered at boot.
+     * One a request added is a closure holding that visitor's data.
      *
      * @return void
      */
@@ -84,6 +84,20 @@ class View
         # mid-way and left the count standing.
         self::$depth      = 0;
         self::$evaluating = [];
+
+        if (self::$atBoot) {
+            self::$binds      = self::$atBoot[0];
+            self::$directives = self::$atBoot[1];
+            self::$config     = self::$atBoot[2];
+        }
+    }
+
+    /** $binds, $directives and $config at the end of boot; null outside of a worker. */
+    private static ?array $atBoot = null;
+
+    public static function rememberBoot(): void
+    {
+        if (PHP_SAPI === 'cli') self::$atBoot = [self::$binds, self::$directives, self::$config];
     }
 
     /**

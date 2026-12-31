@@ -2,7 +2,7 @@
 
 namespace modules\Blog\Controllers\Admin;
 
-use modules\Blog\Helpers\BlogCategories;
+use modules\Blog\Models\Categories;
 use zFramework\Core\Abstracts\Controller;
 use zFramework\Core\Facades\Alerts;
 use zFramework\Core\Facades\Response;
@@ -48,7 +48,7 @@ class BlogCategoriesController extends Controller
      */
     public function edit($id)
     {
-        $category = BlogCategories::$categories->where('id', $id)->firstOrFail('This category not exists.');
+        $category = (new Categories)->where('id', $id)->firstOrFail('This category not exists.');
         return view('Blog.views.admin.pages.categories.edit-or-create', compact('category'));
     }
 
@@ -65,7 +65,7 @@ class BlogCategoriesController extends Controller
 
         $validate['slug'] = Str::slug($validate['title']);
 
-        BlogCategories::$categories->insert($validate);
+        (new Categories)->insert($validate);
         Alerts::success('Category added.');
         return back();
     }
@@ -83,7 +83,7 @@ class BlogCategoriesController extends Controller
 
         $validate['slug'] = Str::slug($validate['title']);
 
-        BlogCategories::$categories->where('id', $id)->update($validate);
+        (new Categories)->where('id', $id)->update($validate);
         Alerts::success('Category edited.');
         return back();
     }
@@ -94,7 +94,7 @@ class BlogCategoriesController extends Controller
      */
     public function delete($id)
     {
-        BlogCategories::$categories->where('id', $id)->delete();
+        (new Categories)->where('id', $id)->delete();
         Alerts::success('Category deleted.');
         return Response::json(['status' => 1]);
     }

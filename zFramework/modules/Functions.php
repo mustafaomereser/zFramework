@@ -181,6 +181,7 @@ function uri()
 function globals($name, $value = NULL)
 {
     if ($value === NULL) return @$GLOBALS[$name];
+    \zFramework\Run::noteGlobal($name);
     return @$GLOBALS[$name] = $value;
 }
 

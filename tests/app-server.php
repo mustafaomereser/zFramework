@@ -22,9 +22,11 @@ $routes = BASE_PATH . '/route/dynamic/zf_test_app_server.php';
 $made   = !is_dir(dirname($routes)) && mkdir(dirname($routes));
 file_put_contents($routes, <<<'ROUTES'
 <?php
-use zFramework\Core\Facades\Response;
-use zFramework\Core\Helpers\File;
-use zFramework\Core\Route;
+use App\Models\User;
+use App\ZfTestState;
+use zFramework\Core\Facades\{Alerts, Auth, DB, Lang, Response};
+use zFramework\Core\Helpers\{Date, File};
+use zFramework\Core\{Route, View};
 
 Route::pre('/zf-test')->noCSRF()->group(function () {
     Route::post('/upload', function () {
@@ -38,10 +40,48 @@ Route::pre('/zf-test')->noCSRF()->group(function () {
         Response::header('X-Fine', '1');
         return 'ok';
     });
+
+    # Everything a visitor can leave behind. /state says what the worker holds.
+    Route::get('/state', function () {
+        $handler = fn(string $kind) => [("set_{$kind}_handler")(null), ("restore_{$kind}_handler")()][0] !== null;
+        $state   = [
+            'ini' => ini_get_all(null, false), 'env' => getenv('ZF_TEST'), 'timezone' => date_default_timezone_get(), 'locale' => setlocale(LC_ALL, 0),
+            'encoding' => mb_internal_encoding(), 'umask' => umask(), 'directory' => getcwd(), 'buffers' => ob_get_level(),
+            'error handler' => $handler('error'), 'exception handler' => $handler('exception'), 'global' => globals('zf_test'),
+            'menu' => array_keys($GLOBALS['menu'] ?? []), 'binds' => array_keys(View::$binds), 'directives' => array_keys(View::$directives),
+            'user' => Auth::check(), 'locale of the page' => Lang::currentLocale(), 'alerts' => Alerts::get(), 'class' => ZfTestState::$who,
+        ];
+        try {
+            $db    = new DB;
+            $value = fn(string $sql) => $db->prepare($sql)->fetch(PDO::FETCH_NUM)[0] ?? null;
+            foreach (['@zf_test', '@@session.sql_mode', '@@session.time_zone', '@@session.autocommit', '@@session.foreign_key_checks', "IS_USED_LOCK('zf_test')"] as $what) $state[$what] = $value("SELECT $what");
+            $state['transaction'] = $db->connection()->inTransaction();
+            $state['model']       = (string) json_encode(Auth::model()->buildQuery['where'] ?? []);
+        } catch (Throwable) {
+        }
+        return Response::json($state);
+    });
+    $leave = [
+        'php'         => function () { ini_set('memory_limit', '777M'); ini_set('precision', '5'); error_reporting(0); setlocale(LC_ALL, 'C.UTF-8'); mb_internal_encoding('ISO-8859-9'); umask(0); putenv('ZF_TEST=x'); set_time_limit(77); chdir('/'); Date::setLocale('Asia/Tokyo'); },
+        'handlers'    => function () { set_error_handler(fn() => true); set_error_handler(fn() => false); set_exception_handler(fn() => null); },
+        'globals'     => function () { globals('zf_test', 'ali'); $GLOBALS['menu']['zf_test'] = ['title' => 'x']; ZfTestState::$who = 'ali'; },
+        'view'        => function () { View::bind('zf_test', fn() => ['who' => 'ali']); View::directive('zf_test', fn() => 'ali'); },
+        'language'    => function () { Lang::locale('en'); Alerts::success('for ali'); },
+        'output'      => function () { Response::status(418); ob_start(); ob_start(); echo 'x'; },
+        'connection'  => function () { $db = new DB; foreach (["SET @zf_test = 'ali'", "SET SESSION sql_mode = ''", "SET SESSION time_zone = '+09:00'", 'SET SESSION foreign_key_checks = 0', "DO GET_LOCK('zf_test', 1)", 'SET SESSION autocommit = 0'] as $sql) $db->prepare($sql); },
+        'transaction' => function () { (new User)->beginTransaction(); },
+        'model'       => function () { Auth::model()->where('id', 999999); },
+        'exception'   => function () { date_default_timezone_set('Asia/Tokyo'); globals('zf_test', 'ali'); throw new RuntimeException('zf-test'); },
+        'abort'       => function () { date_default_timezone_set('Asia/Tokyo'); globals('zf_test', 'ali'); abort(403); },
+    ];
+    Route::get('/leave/{what}', function ($what) use ($leave) { $leave[$what](); return 'ok'; });
+    Route::get('/leaves', fn() => Response::json(array_keys($leave)));
 });
 ROUTES);
-Test::cleanup(function () use ($routes, $made) {
+file_put_contents($class = BASE_PATH . '/App/ZfTestState.php', '<?php namespace App; class ZfTestState { public static $who = null; static function flushRequestState(): void { self::$who = null; } }');
+Test::cleanup(function () use ($routes, $made, $class) {
     @unlink($routes);
+    @unlink($class);
     if ($made) @rmdir(dirname($routes));
 });
 
@@ -66,6 +106,25 @@ test('two visitors in one worker keep their own session', function () use ($port
 
     foreach ([[$cookieA, $tokenA, 200], [$cookieB, $tokenB, 200], [$cookieA, $tokenB, 406], ['', $tokenA, 406]] as [$cookie, $token, $expected])
         same($expected, (int) substr($ask('/sign-in', $cookie, "_token=$token&email=x@y.z&password=wrong"), 9, 3));
+});
+
+test('nothing a visitor changes is there for the next one', function () use ($port) {
+    $ask  = fn(string $path) => (string) @file_get_contents("http://127.0.0.1:$port/zf-test/$path", false, stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => 10]]));
+    $what = json_decode($ask('leaves'), true);
+    truthy($what, 'the routes answer');
+    $ask('state'); # loads what is loaded once
+    $before = json_decode($ask('state'), true);
+    truthy(is_array($before));
+
+    # Without a database the last ones have nothing to change.
+    if (!isset($before['transaction'])) $what = array_diff($what, ['connection', 'transaction', 'model']);
+    foreach ($what as $one) {
+        $ask("leave/$one");
+        $after = json_decode($ask('state'), true) ?? [];
+        $kept  = array_filter($after, fn($value, $key) => $value !== ($before[$key] ?? null), ARRAY_FILTER_USE_BOTH);
+        if (isset($kept['ini'])) $kept['ini'] = array_diff_assoc($after['ini'], $before['ini']);
+        same([count($before), []], [count($after), $kept], "after `$one`");
+    }
 });
 
 test('an upload arrives, and a line break does not get into a header', function () use ($port) {

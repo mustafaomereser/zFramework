@@ -105,6 +105,12 @@ class Run
     ];
 
     /**
+     * Classes in App/ and modules/ with a flushRequestState() of their own, noted as
+     * they are loaded. resetState() calls it after every request.
+     */
+    public static array $stateful = [];
+
+    /**
      * How many entries $included held once boot finished.
      *
      * handle() keeps appending to $included as it includes route/dynamic and the
@@ -144,6 +150,13 @@ class Run
         foreach (self::REQUEST_STATE as $class)
             if (class_exists($class, false) && method_exists($class, 'flushRequestState')) $class::flushRequestState();
 
+        # The application's own. One that throws must not keep the rest from running.
+        foreach (self::$stateful as $class => $_) try {
+            $class::flushRequestState();
+        } catch (\Throwable $e) {
+            error_log("$class::flushRequestState(): " . $e->getMessage());
+        }
+
         # Not a class static, so `state check` cannot see it and the loop above cannot
         # reach it: the flag that stops the shutdown handler reporting an error
         # errorHandler() already reported. Left standing, one handled exception would
@@ -156,6 +169,106 @@ class Run
 
         self::$dumpStyled   = false;
         self::$outerBuffers = 0;
+
+        self::restoreGlobals();
+        self::restoreEnvironment();
+    }
+
+    /**
+     * What $GLOBALS held under the names a request may write, before it did.
+     * globals() notes its own; `menu` is where module callbacks put their entries,
+     * and an administrator's would show for the next visitor.
+     */
+    private static array $globals = [];
+
+    /** Called before a request writes $GLOBALS[$name]; resetState() puts the old value back. */
+    public static function noteGlobal(string $name): void
+    {
+        if (self::$environment === null || array_key_exists($name, self::$globals)) return;
+        self::$globals[$name] = array_key_exists($name, $GLOBALS) ? [$GLOBALS[$name]] : [];
+    }
+
+    private static function restoreGlobals(): void
+    {
+        foreach (self::$globals as $name => $old) {
+            if ($old) $GLOBALS[$name] = $old[0];
+            else unset($GLOBALS[$name]);
+        }
+        self::$globals = [];
+        self::noteGlobal('menu');
+    }
+
+    /**
+     * PHP's own settings as boot left them. FPM puts these back after every request;
+     * in a worker a time zone, an ini_set() or an error handler went on to the next
+     * visitor. Null outside of a worker, where resetState() leaves them alone.
+     */
+    private static ?array $environment = null;
+
+    /**
+     * Take the settings of this moment as the ones every request starts with. The end
+     * of boot() does this, and `queue work` before its first job.
+     *
+     * @return void
+     */
+    public static function rememberEnvironment(): void
+    {
+        if (PHP_SAPI !== 'cli') return;
+
+        # Every setting ini_set() may change, not a list of the likely ones.
+        $ini = [];
+        foreach (ini_get_all() as $key => $setting) if ($setting['access'] & INI_USER) $ini[$key] = ini_get($key);
+
+        self::$environment = [
+            'ini'       => $ini,
+            'env'       => getenv(),
+            'timezone'  => date_default_timezone_get(),
+            'locale'    => setlocale(LC_ALL, 0),
+            'encoding'  => mb_internal_encoding(),
+            'umask'     => umask(),
+            'directory' => getcwd(),
+            'error'     => self::handler('error'),
+            'exception' => self::handler('exception'),
+        ];
+        self::$globals = [];
+        self::noteGlobal('menu');
+    }
+
+    private static function restoreEnvironment(): void
+    {
+        if (!$was = self::$environment) return;
+
+        foreach ($was['ini'] as $key => $value) if (ini_get($key) !== $value) @ini_set($key, (string) $value);
+
+        $env = getenv();
+        if ($env !== $was['env']) {
+            foreach (array_diff_key($env, $was['env']) as $name => $_) putenv($name);
+            foreach ($was['env'] as $name => $value) if (($env[$name] ?? null) !== $value) putenv("$name=$value");
+        }
+
+        if (date_default_timezone_get() !== $was['timezone']) date_default_timezone_set($was['timezone']);
+        if (setlocale(LC_ALL, 0) !== $was['locale']) setlocale(LC_ALL, $was['locale']);
+        if (mb_internal_encoding() !== $was['encoding']) mb_internal_encoding($was['encoding']);
+        if (umask() !== $was['umask']) umask($was['umask']);
+        if (getcwd() !== $was['directory']) @chdir($was['directory']);
+
+        # Handlers are a stack: take off what the request put on, and no more than that.
+        foreach (['error' => 'restore_error_handler', 'exception' => 'restore_exception_handler'] as $kind => $restore) {
+            for ($i = 0; $i < 20 && self::handler($kind) !== $was[$kind]; $i++) $restore();
+            if (self::handler($kind) !== $was[$kind]) ("set_{$kind}_handler")($was[$kind]);
+        }
+    }
+
+    private static function handler(string $kind): mixed
+    {
+        if ($kind === 'error') {
+            $handler = set_error_handler(null);
+            restore_error_handler();
+        } else {
+            $handler = set_exception_handler(null);
+            restore_exception_handler();
+        }
+        return $handler;
     }
 
     /**
@@ -420,6 +533,10 @@ class Run
             self::$bootRoutes   = \zFramework\Core\Route::$routes;
             self::$bootIndex    = \zFramework\Core\Route::currentIndex();
             self::$bootIncluded = count(self::$included);
+
+            \zFramework\Core\View::rememberBoot();
+            \zFramework\Core\Facades\DB::rememberBoot();
+            self::rememberEnvironment();
         } catch (\zFramework\Core\ResponseSignal $signal) {
             # A worker boots before any request exists: there is nobody to answer,
             # and the table left half-built would turn every later request into a

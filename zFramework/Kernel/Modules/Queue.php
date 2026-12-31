@@ -61,6 +61,7 @@ class Queue
 
         self::$stop = false;
         self::listen($tries);
+        Run::rememberEnvironment();
 
         $started = time();
         $marker  = self::marker();

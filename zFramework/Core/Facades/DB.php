@@ -96,7 +96,7 @@ class DB
         self::$queryLog      = [];
         self::$lostTransactions = [];
 
-        foreach ($GLOBALS['databases']['connections'] ?? [] as $connection) {
+        foreach ($GLOBALS['databases']['connections'] ?? [] as $db => $connection) {
             if (!($connection instanceof \PDO)) continue;
 
             # A connection the server has already dropped throws here rather than
@@ -105,7 +105,46 @@ class DB
                 if ($connection->inTransaction()) $connection->rollBack();
             } catch (\Throwable) {
             }
+            if (isset(self::$altered[$db])) self::discard($db, $connection);
         }
+        self::$altered = [];
+    }
+
+    /**
+     * Connections with a query in this request that leaves something behind on the
+     * server: a SET, a variable, a temporary table, a lock.
+     */
+    private static array $altered = [];
+
+    private const ALTERS = '~^\s*(?:SET|LOCK|USE|CALL|PREPARE|CREATE\s+(?:OR\s+REPLACE\s+)?(?:GLOBAL\s+|LOCAL\s+)?TEMP\w*)\b|\b(?:GET_LOCK|pg_\w*advisory_lock\w*|set_config)\s*\(|:=|\bINTO\s+@~i';
+
+    /** What providers ran at boot is meant to stay. */
+    public static function rememberBoot(): void
+    {
+        self::$altered = [];
+    }
+
+    /**
+     * End a connection, so the next request opens one with nothing on it.
+     *
+     * Letting go of it is not enough: PDO hands out a persistent one again, and an
+     * instance somebody kept holds on to any other. MySQL is told to close it, which the
+     * next query notices; PostgreSQL has a command that clears it.
+     */
+    private static function discard(string $db, \PDO $connection): void
+    {
+        try {
+            match ($connection->getAttribute(\PDO::ATTR_DRIVER_NAME)) {
+                'mysql' => $connection->exec('KILL CONNECTION_ID()'),
+                'pgsql' => $connection->exec('DISCARD ALL'),
+                default => null,
+            };
+        } catch (\Throwable) {
+            # MySQL answers its own end with an error.
+        }
+
+        unset($GLOBALS['databases']['connected'][$db], $GLOBALS['databases']['builders'][$db]);
+        $GLOBALS['databases']['connections'][$db] = $GLOBALS['databases']['dsn'][$db];
     }
 
     /**
@@ -262,6 +301,10 @@ class DB
         if (isset(self::$lostTransactions[$this->db])) throw new \RuntimeException("DB: the connection `{$this->db}` was lost inside a transaction and the server rolled it back. Call rollback() and start over.");
 
         $connection = $this->connection();
+        if (PHP_SAPI === 'cli' && preg_match(self::ALTERS, $sql)) {
+            self::$altered[$this->db] = true;
+            $replica = false; # nothing cleans up after a request there
+        }
 
         # A handle another instance has already replaced carries no transaction of
         # its own, whatever it still answers.

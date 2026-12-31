@@ -39,6 +39,12 @@ class Recorder
      */
     private static array $stages = [];
 
+    public static function flushRequestState(): void
+    {
+        self::$booted = self::$recording = null;
+        self::$stages = [];
+    }
+
     /**
      * Start recording, if this request is one of the sampled ones.
      *

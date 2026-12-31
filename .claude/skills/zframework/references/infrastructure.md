@@ -631,8 +631,16 @@ instead of `fastcgi_pass`.
 
 - **State does not reset by itself.** `Run::resetState()` clears the request-scoped things (user,
   session, language, mail recipients, matched route) after each request; framework classes do it in
-  their own `flushRequestState()`. **Statics in your code are yours to clear.** A static that
-  survives a request is not a slow leak — it is one visitor being served another's data.
+  their own `flushRequestState()`. **Statics in your code are yours to clear**: give the class
+  (under `App/` or `modules/`) a `public static function flushRequestState(): void`, and it is called
+  after every request. A static that survives one is not a slow leak — it is one visitor being
+  served another's data.
+- **Put back by `resetState()`, as under FPM:** ini settings, `putenv()`, time zone, locale, encoding,
+  umask, directory, error/exception handlers, `View::bind()`/`directive()` made during a request,
+  `$GLOBALS['menu']`, `globals('x', …)`, an open transaction, and — by opening a clean connection — what
+  `SET`, `@variable`, a temporary table, `GET_LOCK()`, `LOCK`, `USE` or `CALL` left on the database
+  connection. Not covered: `$GLOBALS['x']` written directly, `spl_autoload_register()` during a
+  request, and such SQL sent through `$db->connection()->exec()`; use `$db->prepare()`.
 - **`die()` / `exit` kill the worker, not the request.** The framework throws `ResponseSignal`
   instead; `abort()`, `redirect()`, `refresh()` and downloads all go through it. Do not call
   `die`/`exit` in application code.
@@ -653,6 +661,7 @@ php terminal state check    # statics that would leak between requests
 
 Walks `zFramework/Core`, reads each `flushRequestState()` to see what it actually assigns, and
 reports anything neither cleared nor declared as deliberate boot state in `Kernel/Modules/State.php`.
+Reads `App/` and `modules/` as well; there `# stays: why` at the end of the line keeps one.
 Not everything it reports is a bug — the route table and DB handles survive on purpose. Run it
 before a release and after adding a static to a framework class.
 

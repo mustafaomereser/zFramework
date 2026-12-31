@@ -109,6 +109,7 @@ include(FRAMEWORK_PATH . '/vendor/autoload.php');
 spl_autoload_register(function ($class) {
     zFramework\Run::includer(BASE_PATH . "/$class.php");
     if (method_exists($class, 'init')) $class::init();
+    if (PHP_SAPI === 'cli' && !str_starts_with($class, 'zFramework') && method_exists($class, 'flushRequestState')) zFramework\Run::$stateful[$class] = true;
 });
 
 // run.php, or the file `php terminal build` made of it and what every request loads

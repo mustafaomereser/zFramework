@@ -2781,6 +2781,9 @@ What behaves differently in a project that changes nothing:
 
 - **Under a long-running worker cookies carry the name they have under FPM** (§20). It was encoded there, so a site that
   changed from one to the other left two sign-in cookies in the browser. Under RoadRunner visitors sign in once more.
+- **Under a long-running worker a request leaves no settings behind** (§20): the time zone, ini settings, error handlers,
+  view binds, the menu, and what a `SET` or a temporary table left on the database connection went on to the next
+  visitor. `php terminal state check` reads `App/` and `modules/` too now, and may name statics of yours.
 
 Yours to do:
 
@@ -3961,6 +3964,35 @@ everything with it; here it does not. `Run::resetState()` clears what belongs to
 a request — the logged in user, session, language, mail recipients, the matched
 route — after every one. Framework classes handle their own through
 `flushRequestState()`; **static properties in your own code are yours to clear.**
+Write the same method, static, in a class under `App/` or `modules/`, and it is
+called after every request:
+
+```php
+class Cart
+{
+    private static array $items = [];
+
+    public static function flushRequestState(): void
+    {
+        self::$items = [];
+    }
+}
+```
+
+These go back to what they were when the worker booted, as they do under FPM:
+
+- `ini_set()`, `error_reporting()`, `set_time_limit()`, `putenv()`, the time zone,
+  `setlocale()`, `mb_internal_encoding()`, `umask()`, `chdir()`
+- error and exception handlers
+- `View::bind()` and `View::directive()` called during a request, `$GLOBALS['menu']`,
+  and what `globals('name', $value)` wrote
+- the database connection: an open transaction is rolled back, and after a query that
+  leaves something on the server (`SET`, `@variable`, `CREATE TEMPORARY TABLE`,
+  `GET_LOCK()`, `LOCK TABLES`, `USE`, `CALL`) the next request gets a clean connection
+
+Not covered: a variable you write into `$GLOBALS` yourself, an autoloader added
+during a request, and such a query sent through the PDO object (`$db->connection()->exec()`)
+instead of `$db->prepare()`.
 
 A static that survives a request is not a slow leak, it is one visitor being
 served another's data.
@@ -3973,7 +4005,9 @@ Every leak found in this framework so far was the same mistake: somebody added a
 static and nobody remembered to clear it. So it is checked rather than watched
 for. The command walks `zFramework/Core`, reads each `flushRequestState()` to see
 what it actually assigns, and reports anything that is neither cleared nor
-declared as deliberate boot state in `Kernel/Modules/State.php`.
+declared as deliberate boot state in `Kernel/Modules/State.php`. It reads the files
+of `App/` and `modules/` too, `static $x` inside a function included. One that may
+stay says so at the end of its line: `# stays: a lookup table`.
 
 Nothing it reports is automatically a bug — the route table and database handles
 survive on purpose, and that is the whole point of booting once. What it gives

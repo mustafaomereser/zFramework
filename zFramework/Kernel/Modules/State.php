@@ -27,16 +27,16 @@ class State
      */
     private const BOOT_STATE = [
         'zFramework\Run::$loadtime'                    => 'set once at boot',
+        'zFramework\Run::$stateful'                    => 'names of classes, not what they hold',
         'zFramework\Run::$included'                    => 'trimmed to the boot snapshot by resetState()',
         'zFramework\Run::$modules'                     => 'the module list, discovered at boot',
         'zFramework\Core\Route::$routes'               => 'the route table - the reason to boot once',
         'zFramework\Core\Route::$caching'              => 'read from config/route.php at boot',
         'zFramework\Core\Route::$index'                => 'derived from $routes, rebuilt with it',
         'zFramework\Core\Facades\Session::$flushRegistered' => 'the shutdown flush is registered once per process',
-        'zFramework\Core\View::$binds'                 => 'registered by providers at boot',
-        'zFramework\Core\View::$config'                => 'view settings, set at boot',
-        'zFramework\Core\View::$directives'            => 'registered by middleware, re-registered per request',
-        'zFramework\Core\Facades\Auth::$model'         => 'the user model instance',
+        'zFramework\Core\View::$atBoot'                => '$binds, $directives and $config go back to it',
+        'zFramework\Run::$environment'                 => 'the settings every request starts with',
+        'zFramework\Run::$globals'                     => 'emptied by restoreGlobals()',
         'zFramework\Core\Facades\Auth::$database_exists' => 'whether the auth connection is configured',
         'zFramework\Core\Facades\Auth::$columns'       => 'column map from the model',
         'zFramework\Core\Facades\Auth::$redisEnabled' => 'whether config asks for redis',
@@ -141,7 +141,10 @@ class State
 
         Terminal::text("[color=dark-gray]Checked " . count(self::classes()) . " class(es) under " . implode(', ', self::SCAN) . "[/color]\n");
 
-        if (!count($leaks) && !count($unknown)) {
+        $application = self::application();
+        Terminal::text("[color=dark-gray]and the files of App/ and modules/[/color]\n");
+
+        if (!count($leaks) && !count($unknown) && !count($application)) {
             Terminal::text("[color=green]No leaks: every static is either cleared per request or a declared boot state.[/color]");
             return;
         }
@@ -154,9 +157,50 @@ class State
             Terminal::text('');
         }
 
+        if (count($application)) {
+            Terminal::text("[color=red]In the application (" . count($application) . ")[/color]");
+            foreach ($application as $name) Terminal::text("[color=yellow]-> {$name}[/color]");
+            Terminal::text("[color=dark-gray]The next visitor finds these as this one left them. Clear them in a static[/color]");
+            Terminal::text("[color=dark-gray]flushRequestState() of the class, called after every request, or write[/color]");
+            Terminal::text("[color=dark-gray]`# stays: why` at the end of the line.[/color]\n");
+        }
+
+        if (!count($leaks) && !count($unknown)) return;
+
         Terminal::text("[color=dark-gray]Each one is a decision, not necessarily a bug. Either clear it in the[/color]");
         Terminal::text("[color=dark-gray]class's flushRequestState() and list the class in Run::REQUEST_STATE, or[/color]");
         Terminal::text("[color=dark-gray]record it in State::BOOT_STATE with the reason it may stay.[/color]");
+    }
+
+    /**
+     * Statics in App/ and modules/ that no flushRequestState() of the file assigns, those
+     * inside functions included. Read, not loaded: loading runs init(). Migrations and
+     * seeders never serve a request.
+     *
+     * @return array file:line $name
+     */
+    private static function application(): array
+    {
+        $found = [];
+        foreach (['App', 'modules'] as $directory) {
+            if (!is_dir(base_path("/$directory"))) continue;
+
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(base_path("/$directory"), \FilesystemIterator::SKIP_DOTS)) as $file) {
+                $path = str_replace('\\', '/', substr($file->getPathname(), strlen(base_path()) + 1));
+                if ($file->getExtension() !== 'php' || preg_match('~/(migrations|seeders)/~', $path)) continue;
+
+                $source  = file_get_contents($file->getPathname());
+                $flushed = preg_match('/function\s+flushRequestState\b.*?\n    \}/s', $source, $m) ? $m[0] : '';
+
+                foreach (explode("\n", $source) as $i => $line) {
+                    if (!preg_match('/^\s*(?:(?:public|protected|private|var)\s+)*static\s+(?:[\w\\\\|?]+\s+)?\$(\w+)/', $line, $m)) continue;
+                    if (str_contains($line, '# stays:') || preg_match('/(?:self|static)::\$' . $m[1] . '\s*=/', $flushed)) continue;
+                    $found[] = "$path:" . ($i + 1) . " \$" . $m[1];
+                }
+            }
+        }
+        sort($found);
+        return $found;
     }
 
     /**
