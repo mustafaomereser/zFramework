@@ -55,6 +55,7 @@ class State
         'zFramework\Core\Facades\Redis::$connections'  => 'the connections themselves, kept on purpose',
         'zFramework\Core\Facades\Redis::$config'       => 'config/redis.php',
         'zFramework\Core\Facades\Redis::$extension'    => 'whether ext-redis is loaded',
+        'zFramework\Core\Facades\DB\Replica::$open'   => 'the connections themselves, by dsn and user',
         'zFramework\Core\Facades\DB::$schemeMtimes'    => 'guarded by $schemeChecked, which is cleared',
         'zFramework\Core\Crypter::$key'                => 'from config/crypt.php',
         'zFramework\Core\Crypter::$salt'               => 'from config/crypt.php',

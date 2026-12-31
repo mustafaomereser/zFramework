@@ -94,6 +94,7 @@ replacement for it.
   - [2.7. Transactions](#27-transactions)
   - [2.8. PostgreSQL](#28-postgresql)
   - [2.9. MongoDB](#29-mongodb)
+  - [2.10. Read Replicas](#210-read-replicas)
 - [3. View](#3-view)
   - [3.1. Page Caching](#31-page-caching)
 - [4. Controller](#4-controller)
@@ -1267,6 +1268,57 @@ SQL side an array value is only an "Array" string; here it is query syntax.
 
 `tests/mongo.php` runs all of it against a live server:
 `php terminal tests run mongo`.
+
+### 2.10. Read Replicas
+
+A second database server that follows the first can take the heavy reads: lists, searches, reports.
+Writes do not get faster - every replica repeats them - and a single server gains nothing from this.
+
+```php
+// database/connections.php
+'local' => ['mysql:host=10.0.0.1;port=3306;dbname=shop;charset=utf8mb4', 'shop', 'secret',
+    'read'    => ['10.0.0.2', '10.0.0.3:3307'],   // or one: '10.0.0.2'
+    'max-lag' => 10,                              // optional, seconds
+    'options' => [...],
+],
+```
+
+The models keep their one `$db`, and nothing changes until a query says so:
+
+```php
+(new Post)->replica()->where('status', 1)->paginate(20);   // may be a little behind
+(new Post)->find($id);                                     // the primary, as always
+(new Post)->insert([...]);                                 // the primary
+```
+
+**Why it is said and not guessed.** A replica is usually milliseconds behind, and minutes behind during a large
+`ALTER` or `DELETE`. Sent there automatically, "save, redirect, show" shows the old row, a queued job does not find
+the order it was pushed for, and a stock read as 5 is sold when it is 0. Only the code knows which read can do with
+older rows. So: `replica()` on what a visitor would not notice; not on a stock, a balance, a basket, a sign-in or
+anything read to decide a write.
+
+- It holds for one query: `get()`, `first()`, `find()`, `count()`, `paginate()`, `chunk()`, and the relations `with()` loads for
+  it. Not for SQL given to `prepare()`, the per-row closures or pivot relations.
+- **The primary answers** without `read`, inside a transaction, when no replica can be reached, and when the
+  replica fails the query (a column a migration has just added). One that is down is passed over for 10 seconds
+  by every process, so its connect timeout is not paid on every request; each time is a `WARNING` in the log (§8.3).
+- A request stays with the replica it first picked. The replica's connection opens with the first query that asks.
+- `max-lag` asks the replica how far behind it is, once per request, and passes over one that is further, that
+  stopped replicating or will not say. On MySQL the user needs `GRANT REPLICATION CLIENT ON *.*` there. Without `max-lag`
+  a replica that stopped replicating is read from for as long as it answers. `php terminal inspect ready` shows
+  the lag of each. Managed clusters that do not report it (Aurora) are used without it.
+- In `beginQuery()` it throws: the reads inside `insert()` and `updateOrInsert()` go through there too.
+- An entry of `read` is `host`, `host:port`, a whole dsn, or `[any of these, user, password]`. Database name, charset and options
+  are the primary's. `MySQLcreateDatabase()` takes no `read`; add it to the entry it returns.
+
+Replication itself is the server's: `CHANGE REPLICATION SOURCE TO` on MySQL, `pg_basebackup -R` on PostgreSQL. Put
+`super_read_only=ON` in the replica's `my.cnf`, not only `SET GLOBAL`, which a restart forgets. What happens when the
+**primary** goes down is not solved here either: every request connects to it. Promoting a replica belongs to the
+database (InnoDB Cluster, Galera, Patroni, a managed service) and leaves the address in `connections.php` as it is.
+
+MongoDB does this by its uri: `?readPreference=secondaryPreferred`.
+
+---
 
 ## 3. View
 

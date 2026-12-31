@@ -360,6 +360,14 @@ class Inspect
             if (Db::defaultAdmin($connection)) $check('fail', 'admin@localhost.com still signs in with the password admin', 'change it, or delete the user');
         }
 
+        foreach (($GLOBALS['databases']['dsn'] ?? []) + ($GLOBALS['databases']['connections'] ?? []) as $connection => $entry) if (is_array($entry) && !empty($entry['read']))
+            foreach (\zFramework\Core\Facades\DB\Replica::check($entry) as $dsn => $lag) match (true) {
+                is_string($lag) => $check('fail', "replica of `$connection` ($dsn): $lag", 'the primary answers its reads meanwhile'),
+                $lag === null   => $check('warn', "replica of `$connection` ($dsn): replication is stopped, or its user may not ask", 'SHOW REPLICA STATUS on that server; the right is REPLICATION CLIENT'),
+                $lag > 10       => $check('warn', "replica of `$connection` ($dsn) is $lag seconds behind", "'max-lag' in database/connections.php keeps reads away from one that is"),
+                default         => $check('ok', "replica of `$connection` ($dsn) is up to date"),
+            };
+
         $dsn = array_filter($GLOBALS['databases']['connections'] ?? [], fn($connection) => is_array($connection) && preg_match('/host=localhost\b/', (string) $connection[0]));
         if ($dsn) $check('warn', 'database host is `localhost` in ' . implode(', ', array_keys($dsn)), 'IPv6 is tried first; 127.0.0.1 saves the wait');
 

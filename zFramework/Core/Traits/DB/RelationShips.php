@@ -551,6 +551,9 @@ trait RelationShips
                 # Rows asked for without closures carry related rows without them.
                 if (!$this->setClosures && method_exists($instance, 'closureMode')) $instance->closureMode(false);
 
+                # And rows that may be a little behind, related ones that may be too.
+                if ($this->eagerReplica && $instance instanceof \zFramework\Core\Facades\DB) $instance->replica();
+
                 if ($wanted) foreach ($instance->whereIn($group['column'], $wanted)->get() as $row)
                     $related[(string) $row[$group['column']]][] = $row;
 

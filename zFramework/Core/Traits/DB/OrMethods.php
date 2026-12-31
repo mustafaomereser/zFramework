@@ -34,6 +34,7 @@ trait OrMethods
         # where rewrites the table. The same snapshot paginate() takes: what was built
         # before the lookup is put back for the write, so every row the caller's
         # conditions match is updated, whether or not the table has a primary key.
+        $this->buildQuery['replica'] = false; # a write is decided here
         $snapshot = $this->buildQuery;
 
         if (count($this->first())) {

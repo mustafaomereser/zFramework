@@ -229,6 +229,10 @@ return [
 ];
 ```
 
+Optional, beside `'options'`: `'read' => ['10.0.0.2', '10.0.0.3:3307']` (host, host:port, dsn, or `[address, user, password]`) names
+read replicas, used only by queries built with `->replica()`; `'max-lag' => 10` passes over one further behind (seconds; needs
+`REPLICATION CLIENT` on MySQL). README §2.10.
+
 The first entry is the default; a model picks another with `public $db = 'name'`, a migration with
 `static $db`.
 

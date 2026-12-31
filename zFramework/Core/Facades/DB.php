@@ -4,6 +4,7 @@ namespace zFramework\Core\Facades;
 
 use zFramework\Core\GlobalCache;
 use zFramework\Core\Facades\DB\Analyzer\DbCollector;
+use zFramework\Core\Facades\DB\Replica;
 use zFramework\Core\Helpers\Date;
 use zFramework\Core\Traits\DB\OrMethods;
 use zFramework\Core\Traits\DB\RelationShips;
@@ -26,6 +27,17 @@ class DB
     private $builder;
     private $sqlDebug  = false;
     private $wherePrev = 'AND';
+
+    /**
+     * The next prepare() may go to a replica. Set by run() for a select that was
+     * built with replica(), and gone once read: SQL written by hand never does.
+     */
+    private bool $readReplica = false;
+
+    /**
+     * Whether the rows being dressed came by replica(), for their relations.
+     */
+    protected bool $eagerReplica = false;
     public $ignoreAnalyze = false;
     public $cache_dir;
 
@@ -145,8 +157,9 @@ class DB
 
                 # connections[] is overwritten with the live PDO below, so the dsn and
                 # credentials are kept aside - reconnect() needs them to build a new
-                # handle after the server drops one.
-                $GLOBALS['databases']['dsn'][$this->db] ??= $parameters;
+                # handle after the server drops one. The entry as it is now: the key may
+                # have been another tenant's before.
+                $GLOBALS['databases']['dsn'][$this->db] = $parameters;
 
                 # Options go to the constructor, not setAttribute(). ATTR_PERSISTENT
                 # is decided while the handle is built and setAttribute() returns
@@ -243,6 +256,9 @@ class DB
         $data = count($data) ? $data : $this->buildQuery['data'] ?? [];
         $queryTime = microtime(true);
 
+        $replica = $this->readReplica;
+        $this->readReplica = false;
+
         if (isset(self::$lostTransactions[$this->db])) throw new \RuntimeException("DB: the connection `{$this->db}` was lost inside a transaction and the server rolled it back. Call rollback() and start over.");
 
         $connection = $this->connection();
@@ -251,7 +267,11 @@ class DB
         # its own, whatever it still answers.
         $inTransaction = $connection instanceof \PDO && $connection === $GLOBALS['databases']['connections'][$this->db] && $connection->inTransaction();
 
-        try {
+        # A transaction reads what it wrote, and an instance whose key was pointed
+        # elsewhere since has no entry left to find its replica by.
+        $e = $replica && !$inTransaction && $connection === $GLOBALS['databases']['connections'][$this->db] ? $this->askReplica($sql, $data) : null;
+
+        if (!$e) try {
             $e = $connection->prepare($sql);
             $e->execute($data);
         } catch (\PDOException $exception) {
@@ -302,6 +322,35 @@ class DB
         }
         $this->reset();
         return $e;
+    }
+
+    /**
+     * Run a select on a replica.
+     *
+     * @return object|null Null when the primary has to answer: there is no replica to
+     *                     ask, or it did not manage. It may be behind on the schema as
+     *                     well, so a column it does not know is no error yet - one the
+     *                     primary does not know either will be.
+     */
+    private function askReplica(string $sql, array $data): ?object
+    {
+        # Twice: a worker's handle may have idled out, and a new one is all it takes.
+        for ($try = 0; $try < 2; $try++) {
+            if (!$connection = Replica::connect($GLOBALS['databases']['dsn'][$this->db] ?? [], $this->cache_dir)) return null;
+
+            try {
+                $statement = $connection->prepare($sql);
+                $statement->execute($data);
+                return $statement;
+            } catch (\PDOException $e) {
+                # Stopped for taking too long: the primary is not to be given it next.
+                if (in_array((int) ($e->errorInfo[1] ?? 0), [3024, 1969, 1317], true) || ($e->errorInfo[0] ?? '') === '57014') throw $e;
+                if (!$this->connectionLost($e)) return null;
+                Replica::forget($connection);
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -665,6 +714,7 @@ class DB
             'having'       => [],
             'sets'         => "",
             'realOrder'    => null,
+            'replica'      => false,
             'fetchType'    => \PDO::FETCH_ASSOC
         ];
         return $this;
@@ -751,6 +801,27 @@ class DB
     {
         $this->resetBuild();
         if (method_exists($this, 'beginQuery')) $this->beginQuery();
+        # It would reach the reads a write is decided by, and the one insert() ends with.
+        if ($this->buildQuery['replica']) throw new \LogicException(static::class . ': replica() is for the query that can do with older rows, not for beginQuery().');
+        return $this;
+    }
+
+    /**
+     * Read from a replica: what comes back may be a little behind.
+     *
+     *   (new Post)->replica()->where('status', 1)->paginate(20);
+     *
+     * For lists, searches and reports - not for a stock, a balance, a sign-in or a row
+     * that was just saved. Goes for get(), first(), count(), paginate(), chunk() and
+     * the relations with() loads. Without `read` on the connection, with every replica
+     * down, or inside a transaction, the primary answers.
+     *
+     * @param bool $mode
+     * @return self
+     */
+    public function replica(bool $mode = true): self
+    {
+        $this->buildQuery['replica'] = $mode;
         return $this;
     }
 
@@ -1316,6 +1387,7 @@ class DB
         # fetchType back to its default, and PHP evaluates $this->run() before the
         # argument next to it.
         $fetchType = $this->buildQuery['fetchType'];
+        $this->eagerReplica = $this->buildQuery['replica'];
         $rows      = $this->run()->fetchAll($fetchType);
 
         # Closures and eager loading key onto a row by column name, which only
@@ -1414,6 +1486,7 @@ class DB
             foreach ($rows as &$row) unset($row['zf_chunk']);
             unset($row);
 
+            $this->eagerReplica = $build['replica'];
             if ($work($this->dress($rows)) === false || !$more) break;
         }
 
@@ -1439,6 +1512,7 @@ class DB
 
             $inner = $this->buildSQL('select');
             $data  = $this->buildQuery['data'] ?? [];
+            $this->readReplica = $this->buildQuery['replica'];
             $this->resetBuild();
 
             return (int) ($this->prepare("SELECT COUNT(*) as count FROM ({$inner}) as sub", $data)->fetch(\PDO::FETCH_ASSOC)['count'] ?? 0);
@@ -1554,6 +1628,7 @@ class DB
                 $this->buildQuery['limit']   = [];
                 $innerSQL  = $this->buildSQL('select');
                 $innerData = $this->buildQuery['data'] ?? [];
+                $this->readReplica = $snapshot['replica'];
                 $this->resetBuild();
                 $row_count = $this->prepare("SELECT COUNT(*) as count FROM ({$innerSQL}) as sub", $innerData)->fetch(\PDO::FETCH_ASSOC)['count'];
             } else {
@@ -1827,7 +1902,9 @@ class DB
      */
     public function run(string $type = 'select'): mixed
     {
-        return $this->prepare($this->buildSQL($type));
+        $sql = $this->buildSQL($type);
+        $this->readReplica = $type === 'select' && $this->buildQuery['replica'];
+        return $this->prepare($sql);
     }
     #endregion
 

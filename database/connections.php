@@ -37,5 +37,9 @@ return [
         # Write the host as an address: `localhost` is tried over IPv6 first and
         # then again over IPv4, which doubles the wait.
         [\PDO::ATTR_TIMEOUT, 2],
-    ]]
+    ],
+        # Read replicas, for queries built with ->replica(). README 2.10.
+        // 'read'    => ['10.0.0.2', '10.0.0.3:3307'],
+        // 'max-lag' => 10, # seconds; one further behind is passed over
+    ]
 ];

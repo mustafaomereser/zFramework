@@ -97,6 +97,7 @@ README.md       107 KB full reference; section numbers below
 | Pivot operations (attach/detach/sync/toggle) | same trait | §2.3 |
 | Model events (before/after insert/update/delete) | `Observer` | §2.4 |
 | Schema management (MySQL + PostgreSQL) | migration classes + `php terminal db migrate` | §2.5, §2.8 |
+| Reading a list or report from a read replica | `->replica()` + `read` in `connections.php` | §2.10 |
 | Walking a large table in constant memory | `->chunk(1000, fn(array $rows) => ...)` | §2 |
 | Transactions | `beginTransaction/commit/rollback` | §2.7 |
 | Template engine, directives, layouts | `view()` / `View::` | §3 |

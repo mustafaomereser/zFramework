@@ -118,6 +118,7 @@ groupBy(array $data)
 limit(int $startPoint = 0, $getCount = null)      // MySQL semantics: limit(50) = 50 rows, limit(20, 10) = offset 20, 10 rows
 withRealOrder(string $as = 'real_order', string $direction = 'DESC')   // softDelete: ranks visible rows only
 fetchType(?string $type)          // 'unique' | 'keypair'
+replica(bool $mode = true)        // this one select may come from a `read` server, a little behind; see below
 closureMode(bool $mode = true)    // false → do not bind relation closures to rows
 sqlDebug(bool $mode)
 ```
@@ -139,6 +140,10 @@ paginate(int $per_page = 20, string $page_id = 'page', ?string $cache_id = null)
 chunk(int $size, Closure $work, ?string $column = null): int   // a table of any size: fn(array $rows), false stops
 prepare(string $sql, array $data = []): object     // raw PDO statement
 ```
+
+`replica()`: only when the user has a replica (`'read' => ['10.0.0.2']` on the connection) and the rows may be stale: lists,
+searches, reports. Never before a write, for a stock/balance/sign-in, or for a row just saved; never in `beginQuery()` (throws).
+No `read`, a transaction or a dead replica = the primary answers.
 
 `chunk()` goes by the primary key (or `$column`: unique, indexed, not null), so `orderBy()` is ignored,
 `limit($n)` caps the total, `groupBy`/`having`/`limit($start, $n)` throw. Never loop `limit($offset, $n)->get()` over a table.

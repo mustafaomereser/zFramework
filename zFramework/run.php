@@ -96,6 +96,7 @@ class Run
         \zFramework\Core\Route::class,
         \zFramework\Core\View::class,
         \zFramework\Core\Facades\DB::class,
+        \zFramework\Core\Facades\DB\Replica::class,
         \zFramework\Core\Facades\Redis::class,
         \zFramework\Core\Helpers\Http::class,
         \zFramework\Core\Facades\DB\Analyzer\Analyze::class,
