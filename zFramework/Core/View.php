@@ -407,7 +407,10 @@ class View
             # the line breaks kept the markers compile() leaves point at the exact
             # template line - see sourceOf(). Production minifies as before.
             if ((self::$config['minify'] ?? false) && !\zFramework\Core\Facades\Config::debug()) $compiled = self::minifyTemplate($compiled);
-            if ($caching && !self::$hasDynamicExtends) $cache = self::saveCache($view_name, $compiled);
+            # What would never count as a hit is not written either: an empty result, or a view
+            # that is not there. abort() asks for an error page many projects do not have, and
+            # two files written for every 404 of a bot fill the opcache with their old copies.
+            if ($caching && !self::$hasDynamicExtends && $compiled !== '' && !array_filter(self::$compiledFiles, fn($file) => !is_file($file))) $cache = self::saveCache($view_name, $compiled);
 
             # Pushed before and popped only after a clean return: a throw leaves it
             # standing for the error page to read, and the request state clears it.

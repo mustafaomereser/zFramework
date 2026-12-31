@@ -35,6 +35,11 @@ test('layout, sections and nested view() keep their own context', function () us
     same(trim($out), trim(View::view('t.page')), 'cache hit renders the same');
 });
 
+test('a view that is not there leaves nothing in the cache', function () use ($tmp) {
+    same('', trim(@View::view('t.nowhere')));
+    same([], glob("$tmp/cache/*nowhere*"));
+});
+
 test('a page that extends a layout ends where the layout does', function () use ($write) {
     $write('endlayout', "<html>@yield('body')</html>\n");
     $write('endpage', "@extends('t.endlayout')\n\n@section('body')\n<b>x</b>\n@endsection\n\n");
