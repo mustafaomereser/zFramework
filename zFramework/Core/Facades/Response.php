@@ -40,6 +40,11 @@ class Response
     private static ?string $cacheName = null;
 
     /**
+     * A body in parts that a worker still has to send, see stream().
+     */
+    private static ?\Generator $stream = null;
+
+    /**
      * Send a response header, or collect it when there is nothing to send to.
      *
      * Under FPM this is header(). Under the CLI SAPI - which is what a
@@ -157,11 +162,116 @@ class Response
         self::$cacheDeclared = false;
         self::$cacheTtl      = 0;
         self::$cacheName     = null;
+        self::$stream        = null;
 
         # http_response_code() is process-wide, not request-wide. In a worker a 404
         # set by one request stays set, and every later response carries it - the
         # body is right, the status is somebody else's.
         if (PHP_SAPI === 'cli') http_response_code(200);
+    }
+
+    /**
+     * Send the body in parts, each one as soon as it is there.
+     *
+     *   Response::stream(function () {
+     *       foreach ($rows as $i => $row) {
+     *           work($row);
+     *           yield "$i\n";
+     *       }
+     *   }, 'text/plain');
+     *
+     * The page ends here, like with redirect(). Up to its first yield the closure is
+     * ordinary code: an exception is an error page, abort() and redirect() work, and
+     * headers, cookies and the session can be changed. After it they are with the
+     * browser already, and an error can only cut the response short.
+     *
+     * @param \Closure $parts   Yields strings.
+     * @param string   $type    Content-Type.
+     * @param array    $headers name => value. nginx passes the parts on at once
+     *                          because of X-Accel-Buffering: no; 'yes' lets it collect them.
+     * @return never
+     */
+    public static function stream(\Closure $parts, string $type = 'text/html; charset=UTF-8', array $headers = []): never
+    {
+        $stream = self::parts($parts);
+        $stream->valid(); # runs it up to the first yield
+
+        # Page would store the empty body.
+        self::$cacheTtl = 0;
+
+        throw new \zFramework\Core\ResponseSignal(0, $headers + ['Content-Type' => $type, 'X-Accel-Buffering' => 'no'], '', $stream);
+    }
+
+    /**
+     * @param \Closure $make
+     * @return \Generator
+     */
+    private static function parts(\Closure $make): \Generator
+    {
+        $begun = false;
+        try {
+            $parts = $make();
+            if (!is_iterable($parts)) throw new \InvalidArgumentException('Response::stream() wants a closure that yields the parts.');
+            foreach ($parts as $part) {
+                $begun = true;
+                yield (string) $part;
+            }
+        } catch (\Throwable $e) {
+            if (!$begun) throw $e;
+            if ($e instanceof \zFramework\Core\ResponseSignal) return; # too late for another page
+
+            # Logged as usual; its page has no place in the middle of this one.
+            ob_start(fn() => '');
+            try {
+                errorHandler($e);
+            } catch (\zFramework\Core\ResponseSignal) {
+            } finally {
+                ob_end_clean();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Send the parts, or keep them for the worker, which sends them itself.
+     *
+     * @param \Generator $stream
+     * @return void
+     */
+    public static function send(\Generator $stream): void
+    {
+        if (defined('ZF_WORKER')) {
+            self::$stream = $stream;
+            return;
+        }
+
+        if (PHP_SAPI !== 'cli') {
+            # The session cookie is a header, and they go out with the first part.
+            if (class_exists(Session::class, false)) Session::flush();
+            while (ob_get_level() && @ob_end_clean());
+            if (($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD') return;
+        }
+
+        try {
+            foreach ($stream as $part) {
+                echo $part;
+                flush();
+            }
+        } catch (\Throwable) {
+            # In the log already, see parts().
+        }
+    }
+
+    /**
+     * The parts a worker has to send for this request, null when the body is ordinary.
+     *
+     * @return \Generator|null
+     */
+    public static function takeStream(): ?\Generator
+    {
+        $stream       = self::$stream;
+        self::$stream = null;
+        return $stream;
     }
 
     /**

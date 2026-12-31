@@ -617,8 +617,8 @@ a request to PHP and back: FPM answered about twice as many on the same cores (R
 `sockets`; never on shared hosting.
 
 ```bash
-composer require mustafaomereser/php-application-server:^1.2   # `request-timeout` in server.json needs 1.2
-php terminal run server [serve|reload|stop]   # settings: server.json; reload after every deploy
+composer require mustafaomereser/php-application-server:^1.4   # File::download() and Response::stream() need 1.4 there
+php terminal run server [serve|status|reload|stop]   # settings: server.json; reload after every deploy
 ```
 
 `max-workers` is the most it grows to while all workers wait; `App::maxWorkers()` keeps that at 80 % of the database's

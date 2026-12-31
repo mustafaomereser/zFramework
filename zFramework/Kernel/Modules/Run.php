@@ -10,7 +10,7 @@ class Run
      * Run the project.
      * Usage: php terminal run [--host=0.0.0.0] [--port=8080]
      * Usage: php terminal run roadrunner [serve|reset|workers|stop]
-     * Usage: php terminal run server [serve|reload|stop]
+     * Usage: php terminal run server [serve|status|reload|stop]
      * @param roadrunner (optional) run under RoadRunner instead of the dev server
      * @param server (optional) run under php-application-server, see server.json
      * @param --host (optional)
@@ -56,7 +56,7 @@ class Run
     }
 
     /**
-     * php-application-server: serve in the foreground, reload the workers after a deploy, stop.
+     * php-application-server: serve in the foreground, show what the workers do, reload them after a deploy, stop.
      *
      * @return mixed
      */
@@ -66,13 +66,13 @@ class Run
         $config = BASE_PATH . '/server.json';
         $binary = FRAMEWORK_PATH . '/vendor/bin/app-server';
 
-        if (!in_array($action, ['serve', 'reload', 'stop'], true)) return Terminal::text("[color=red]Unknown sub-command `$action`. Use: serve, reload, stop.[/color]");
+        if (!in_array($action, ['serve', 'status', 'reload', 'stop'], true)) return Terminal::text("[color=red]Unknown sub-command `$action`. Use: serve, status, reload, stop.[/color]");
         if (!is_file($config)) return Terminal::text('[color=red]server.json not found in ' . BASE_PATH . '[/color]');
         if (!function_exists('posix_kill')) return Terminal::text('[color=red]It needs the PHP extensions pcntl, posix and sockets - Linux, or WSL on Windows.[/color]');
 
-        if ($action === 'serve') {
-            if (!is_file($binary)) return Terminal::text("[color=red]The server is not installed:[/color]\n[color=yellow]  composer require mustafaomereser/php-application-server:^1.2[/color]");
-            passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($binary) . ' ' . escapeshellarg($config));
+        if ($action === 'serve' || $action === 'status') {
+            if (!is_file($binary)) return Terminal::text("[color=red]The server is not installed:[/color]\n[color=yellow]  composer require mustafaomereser/php-application-server:^1.4[/color]");
+            passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($binary) . ($action === 'status' ? ' --status ' : ' ') . escapeshellarg($config));
             return;
         }
 

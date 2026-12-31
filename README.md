@@ -3140,6 +3140,28 @@ Route::pre('/api')->middleware([API::class, App\Middlewares\Auth::class], fn($d)
 Chaining `noCSRF()` onto a single route definition does nothing to that route, and leaves the
 setting pending for the next group that runs.
 
+### A page in parts
+
+`Response::stream()` sends each part as soon as it is there: progress of a long job, an export too big for the memory.
+
+```php
+Response::stream(function () use ($orders) {
+    foreach ($orders as $i => $order) {
+        $this->bill($order);
+        yield "$i\n";                  # with the browser now
+    }
+}, 'text/plain');                      # the page ends here, like with redirect()
+```
+
+- Up to the first `yield` it is an ordinary page: `abort()`, `redirect()`, an exception, cookies and the session work.
+  After it they are too late; an error is logged and ends the response.
+- If the visitor leaves, the work stops at the next part. `ignore_user_abort(true)` as its first line lets it finish.
+- It works under FPM, `php -S` and php-application-server. RoadRunner gets the parts in one piece. `Page::cache()` does not
+  store it, and the process is taken until the last part.
+- nginx passes the parts on at once, the header `X-Accel-Buffering: no` is set. Apache and a CDN may still collect them.
+
+`File::download()` uses it too, so the size of a file does not matter for the memory.
+
 ---
 
 ## 16. Helper Methods
@@ -4078,8 +4100,9 @@ stays a 50 ms page. It needs a Linux server of your own with `pcntl`, `posix` an
 stay with FPM and `php terminal build` (§14.6), which has no part in this: workers read the files themselves.
 
 ```bash
-composer require mustafaomereser/php-application-server:^1.2
+composer require mustafaomereser/php-application-server:^1.4
 php terminal run server           # serve, in the foreground
+php terminal run server status    # each worker: its request and for how long, memory
 php terminal run server reload    # after a deploy: new workers, no request lost
 php terminal run server stop
 ```

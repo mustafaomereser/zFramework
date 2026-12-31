@@ -58,7 +58,7 @@ class App
         Run::boot();
     }
 
-    public function handle(object $request, bool $keepAlive): string
+    public function handle(object $request, bool $keepAlive): string|iterable
     {
         $_SERVER = self::SERVER + $_SERVER + ['HTTPS' => 'off'];
         $secure  = $_SERVER['HTTPS'] === 'off' ? '' : '; Secure';
@@ -72,7 +72,8 @@ class App
 
         ob_start();
         Run::handle();
-        $body = (string) ob_get_clean();
+        $body   = (string) ob_get_clean();
+        $stream = Response::takeStream();
 
         $head = 'HTTP/1.1 ' . Response::status() . " \r\n";
         $type = false;
@@ -82,7 +83,7 @@ class App
                 error_log("The header $name has a line break in it and was not sent.");
                 continue;
             }
-            if (strcasecmp($name, 'Content-Length') === 0) continue;
+            if (!$stream && strcasecmp($name, 'Content-Length') === 0) continue;
             if (strcasecmp($name, 'Content-Type') === 0) $type = true;
             $head .= "$name: $value\r\n";
         }
@@ -92,7 +93,16 @@ class App
         if (($id = (string) session_id()) !== '' && $id !== $sent)
             $head .= 'Set-Cookie: ' . session_name() . "=$id; Path=/$secure; HttpOnly; SameSite=Lax\r\n";
 
+        if ($stream) return $this->parts($head . 'Connection: ' . ($keepAlive ? 'keep-alive' : 'close') . "\r\n\r\n", $stream);
+
         return $head . 'Connection: ' . ($keepAlive ? 'keep-alive' : 'close') . "\r\nContent-Length: " . strlen($body) . "\r\n\r\n$body";
+    }
+
+    /** The server sends each part before it asks for the next. */
+    private function parts(string $head, Generator $stream): Generator
+    {
+        yield $head;
+        foreach ($stream as $part) yield $part;
     }
 
     /** Hand nothing to the next request, see Run::resetState(). */

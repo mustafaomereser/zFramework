@@ -294,6 +294,9 @@ JustOneTime::get(string $name): mixed
 ### Response
 ```php
 Response::json(array $data, ?string $flags = null)
+Response::stream(\Closure $parts, string $type = 'text/html; charset=UTF-8', array $headers = []): never
+                                                        // $parts yields strings, each sent at once; ends the page. Session, cookies, abort()
+                                                        // only before the first yield; ignore_user_abort(true) to go on without the visitor
 Response::status(?int $code = null): int
 Response::header(string $name, string $value, bool $replace = true): void
 Response::headers(): array
@@ -454,7 +457,7 @@ File::upload(string $path, array $file, array $options = []): string|array|false
     // shape follows the input, not the outcome: $_FILES['x'] from a single input
     // returns a string or false; from a `multiple` input, always a list.
 File::save(string $path, string $file): string           // downloads a remote URL
-File::download(string $file): never                     // relative to public_dir; '..' outside it -> 404
+File::download(string $file): never                     // relative to public_dir; '..' outside it -> 404; sent in parts, any size
 File::resizeImage(string $file, array $sizes = [], ?string $new_name = null): string|false
     // $file relative to public_dir. $sizes: width=50, height=50, desired_sizes=true (exact; false = fit, keep aspect).
     // Writes beside the source as <name>-WxH.<ext>, or <new_name>.<ext> (new_name without extension).

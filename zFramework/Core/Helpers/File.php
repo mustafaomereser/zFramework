@@ -218,18 +218,16 @@ class File
             'Content-Disposition'       => 'attachment; filename="' . basename($fullPath) . '"',
         ];
 
-        # Under FPM keep streaming: readfile() sends the file in chunks, so a 2 GB
-        # download costs no more memory than a 2 KB one. The signal carries the
-        # body in a string, which is only acceptable where there is no choice.
-        if (PHP_SAPI !== 'cli') {
-            foreach ($headers as $name => $value) \zFramework\Core\Facades\Response::header($name, $value);
-            readfile($fullPath);
-            throw new \zFramework\Core\ResponseSignal();
-        }
-
-        # A long-running worker has to hand the response back rather than write it
-        # out, so here the file does go through memory.
-        throw new \zFramework\Core\ResponseSignal(200, $headers, (string) file_get_contents($fullPath));
+        # In parts: a 2 GB download costs no more memory than a 2 KB one. nginx may
+        # collect them, it is quicker than the visitor and frees this process.
+        \zFramework\Core\Facades\Response::stream(function () use ($fullPath) {
+            $file = fopen($fullPath, 'rb');
+            try {
+                while (!feof($file)) yield (string) fread($file, 1 << 18);
+            } finally {
+                fclose($file);
+            }
+        }, $headers['Content-Type'], $headers + ['X-Accel-Buffering' => 'yes']);
     }
 
     /**

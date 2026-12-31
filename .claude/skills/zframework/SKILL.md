@@ -113,6 +113,7 @@ README.md       107 KB full reference; section numbers below
 | Reversible encoding (tokens, cookies) | `Crypter::` | §12 |
 | Reading/writing config | `config()` / `Config::` | §13 |
 | Scaffolding, migrate, backup, bench, release | `php terminal ...` | §14 |
+| A page in parts: progress, a big export | `Response::stream()` | §15 |
 | JSON API + `Auth-Token` header | `route/api.php` + `Response::json` | §15 |
 | File upload/download/resize/convert | `File::` | §16 |
 | Dates, folders, array paginate, cURL, HTTP | `Date:: Folder:: _Array:: cURL:: Http::` | §16 |

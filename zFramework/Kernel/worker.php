@@ -169,6 +169,9 @@ while ($request = $psr->waitRequest()) {
         zFramework\Run::handle();
         $body = (string) ob_get_clean();
 
+        # RoadRunner gets it in one piece.
+        if ($stream = Response::takeStream()) foreach ($stream as $part) $body .= $part;
+
         # Response::header() collects headers under the CLI SAPI, where PHP's own
         # header() does nothing. Status comes from the same place.
         $response = $factory->createResponse(Response::status());

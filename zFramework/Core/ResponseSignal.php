@@ -22,11 +22,13 @@ class ResponseSignal extends \Error
      * @param int    $status  HTTP status code, or 0 to leave it untouched.
      * @param array  $headers name => value
      * @param string $body    Already-rendered output.
+     * @param \Generator|null $stream The body in parts instead, see Response::stream().
      */
     public function __construct(
         public readonly int $status = 0,
         public readonly array $headers = [],
-        public readonly string $body = ''
+        public readonly string $body = '',
+        public readonly ?\Generator $stream = null
     ) {
         parent::__construct($body, $status);
     }
@@ -57,6 +59,7 @@ class ResponseSignal extends \Error
         if ($this->status) \zFramework\Core\Facades\Response::status($this->status);
         foreach ($this->headers as $name => $value) \zFramework\Core\Facades\Response::header($name, $value);
 
-        if (strlen($this->body)) echo $this->body;
+        if ($this->stream) \zFramework\Core\Facades\Response::send($this->stream);
+        elseif (strlen($this->body)) echo $this->body;
     }
 }

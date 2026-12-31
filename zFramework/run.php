@@ -634,8 +634,11 @@ class Run
      */
     private static function sendSignal(\zFramework\Core\ResponseSignal $signal): void
     {
+        # Its session goes out with the first part.
+        if ($signal->stream) self::forgetOneTimeData();
+
         $signal->send();
-        if ($signal->navigates()) return;
+        if ($signal->stream || $signal->navigates()) return;
 
         self::forgetOneTimeData();
     }
