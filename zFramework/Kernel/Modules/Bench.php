@@ -283,32 +283,14 @@ class Bench
     /**
      * Description: Ask the running site whether opcache is on and whether php has enough processes
      * Usage: php terminal bench web --url=https://example.com
-     *
-     * The terminal's php has its own ini, so it can not answer for the site. A file
-     * with an unguessable name is put in the document root, asked once, and removed.
      */
     public static function web()
     {
         $url = rtrim((string) (Terminal::$parameters['--url'] ?? ''), '/');
         if (!preg_match('#^https?://#i', $url)) return Terminal::text('[color=red]Which site? php terminal bench web --url=https://example.com[/color]');
 
-        $name = 'zf-probe-' . bin2hex(random_bytes(16)) . '.php';
-        $path = public_dir("/$name");
-        $code = '<?php @unlink(__FILE__); header("Content-Type: application/json"); header("Cache-Control: no-store");'
-            . ' $status = function_exists("opcache_get_status") ? @opcache_get_status(false) : false;'
-            . ' echo json_encode(["php" => PHP_VERSION, "sapi" => PHP_SAPI, "loaded" => function_exists("opcache_get_status"),'
-            . ' "on" => $status["opcache_enabled"] ?? (bool) (int) ini_get("opcache.enable"), "full" => $status["cache_full"] ?? null, "free" => $status["memory_usage"]["free_memory"] ?? null,'
-            . ' "stamps" => (bool) (int) ini_get("opcache.validate_timestamps"), "fpm" => function_exists("fpm_get_status") ? array_diff_key((array) fpm_get_status(), ["procs" => 1]) : null]);';
-
-        if (@file_put_contents($path, $code) === false) return Terminal::text("[color=red]Could not write to {$path}[/color]");
-        try {
-            $body = @file_get_contents("$url/$name", false, stream_context_create(['http' => ['timeout' => 10, 'ignore_errors' => true]]));
-        } finally {
-            @unlink($path);
-        }
-
-        $site = json_decode((string) $body, true);
-        if (!isset($site['php'])) return Terminal::text("[color=red]$url did not run the file put in " . public_dir() . ' - is that the document root of this site?[/color]');
+        $site = self::askSite($url);
+        if (is_string($site)) return Terminal::text("[color=red]{$site}[/color]");
 
         self::title("$url");
         self::line('php', "$site[php] / $site[sapi]");
@@ -323,6 +305,37 @@ class Bench
             $short = $fpm['max-children-reached'] || $fpm['max-listen-queue'];
             self::line('ran out of them', $fpm['max-children-reached'] . ' times', $short ? "requests waited in line (up to {$fpm['max-listen-queue']}) - raise pm.max_children if memory allows" : '');
         }
+    }
+
+    /**
+     * What the php behind a site says about itself.
+     *
+     * The terminal's php has its own ini, so it can not answer for the site. A file
+     * with an unguessable name is put in the document root, asked once, and removed.
+     *
+     * @param string $url
+     * @return array|string What went wrong, when it is a string.
+     */
+    public static function askSite(string $url): array|string
+    {
+        $url  = rtrim($url, '/');
+        $name = 'zf-probe-' . bin2hex(random_bytes(16)) . '.php';
+        $path = public_dir("/$name");
+        $code = '<?php @unlink(__FILE__); header("Content-Type: application/json"); header("Cache-Control: no-store");'
+            . ' $status = function_exists("opcache_get_status") ? @opcache_get_status(false) : false;'
+            . ' echo json_encode(["php" => PHP_VERSION, "sapi" => PHP_SAPI, "loaded" => function_exists("opcache_get_status"),'
+            . ' "on" => $status["opcache_enabled"] ?? (bool) (int) ini_get("opcache.enable"), "full" => $status["cache_full"] ?? null, "free" => $status["memory_usage"]["free_memory"] ?? null,'
+            . ' "stamps" => (bool) (int) ini_get("opcache.validate_timestamps"), "fpm" => function_exists("fpm_get_status") ? array_diff_key((array) fpm_get_status(), ["procs" => 1]) : null]);';
+
+        if (@file_put_contents($path, $code) === false) return "Could not write to {$path}";
+        try {
+            $body = @file_get_contents("$url/$name", false, stream_context_create(['http' => ['timeout' => 10, 'ignore_errors' => true]]));
+        } finally {
+            @unlink($path);
+        }
+
+        $site = json_decode((string) $body, true);
+        return isset($site['php']) ? $site : "$url did not run the file put in " . public_dir() . ' - is that the document root of this site?';
     }
 
     /**

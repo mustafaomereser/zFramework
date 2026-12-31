@@ -96,7 +96,8 @@ class Inspect
 
     /**
      * Description: What to look at before this goes live. Changes nothing.
-     * Usage: php terminal inspect ready [--json]
+     * Usage: php terminal inspect ready [--url=https://example.com] [--json]
+     * @param --url (optional) the site, to ask whether its own php runs with opcache
      * @param --json (optional) one line of JSON, for a program
      */
     public static function ready()
@@ -114,7 +115,7 @@ class Inspect
         Terminal::text("\n" . (($states['fail'] ?? 0)
             ? "[color=red]Not ready: {$states['fail']} to fix, " . ($states['warn'] ?? 0) . ' to look at.[/color]'
             : (($states['warn'] ?? 0) ? "[color=yellow]Nothing stops it, {$states['warn']} to look at.[/color]" : '[color=green]Ready.[/color]')));
-        Terminal::text('[color=dark-gray]Opcache and the FPM pool are the web server\'s: `php terminal bench web` asks the site about them.[/color]');
+        if (!isset(Terminal::$parameters['--url'])) Terminal::text('[color=dark-gray]Whether the site runs with opcache is not looked at: add --url=https://example.com[/color]');
     }
 
     /**
@@ -343,6 +344,19 @@ class Inspect
         $missing = array_filter(['mbstring', 'openssl', 'curl', 'fileinfo'], fn($extension) => !extension_loaded($extension));
         $missing ? $check('fail', 'PHP extensions missing: ' . implode(', ', $missing), 'php.ini of the server') : $check('ok', 'PHP ' . PHP_VERSION . ' and its extensions');
 
+        # The terminal's own opcache says nothing about the site's.
+        if (isset(Terminal::$parameters['--url'])) {
+            $url  = (string) Terminal::$parameters['--url'];
+            $site = preg_match('#^https?://#i', $url) ? Bench::askSite($url) : '--url takes the whole address: --url=https://example.com';
+            match (true) {
+                is_string($site)            => $check('warn', "opcache: $site"),
+                !$site['loaded']            => $check('warn', 'opcache is missing on the site: every request compiles its files again', 'install the opcache extension; on cPanel: Select PHP Version, Extensions'),
+                !$site['on']                => $check('warn', 'opcache is off on the site: every request compiles its files again', 'php.ini of the site: opcache.enable=1'),
+                (bool) $site['full']        => $check('warn', 'opcache is on, but full: what does not fit is compiled every time', 'php.ini of the site: raise opcache.memory_consumption'),
+                default                     => $check('ok', 'opcache is on'),
+            };
+        }
+
         is_file(BASE_PATH . '/config/crypt.php') ? $check('ok', 'the crypt key exists') : $check('fail', 'there is no crypt key', 'php terminal security key --regen, once');
 
         foreach (['zFramework/storage' => $storage_path, 'error_logs' => ERROR_LOG_DIR] as $name => $path)
@@ -365,7 +379,7 @@ class Inspect
                 is_string($lag) => $check('fail', "replica of `$connection` ($dsn): $lag", 'the primary answers its reads meanwhile'),
                 $lag === null   => $check('warn', "replica of `$connection` ($dsn): replication is stopped, or its user may not ask", 'SHOW REPLICA STATUS on that server; the right is REPLICATION CLIENT'),
                 $lag > 10       => $check('warn', "replica of `$connection` ($dsn) is $lag seconds behind", "'max-lag' in database/connections.php keeps reads away from one that is"),
-                default         => $check('ok', "replica of `$connection` ($dsn) is up to date"),
+                default     => $check('ok', "replica of `$connection` ($dsn) is up to date"),
             };
 
         $dsn = array_filter($GLOBALS['databases']['connections'] ?? [], fn($connection) => is_array($connection) && preg_match('/host=localhost\b/', (string) $connection[0]));

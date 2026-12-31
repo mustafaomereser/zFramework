@@ -497,7 +497,7 @@ php terminal db migrate --seed
 php terminal route cache                 # closure routes keep only their own file live
 php terminal cache clear views
 php terminal build                       # optional; again on every deploy once used
-php terminal inspect ready               # what is still not fit for a visitor
+php terminal inspect ready --url=https://example.com   # what is still not fit for a visitor, opcache included
 ```
 - `config/framework.php` → `'debug' => false`, `'force-https' => true`, `'x-powered-by' => false`
 - `config/framework.php` → `view.caching = true`, `view.minify = true`, `route.caching = true`

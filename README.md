@@ -3025,7 +3025,9 @@ table this machine has migrated before. The queries come from the Profiling modu
 `ready` marks each line `ok`, `warn` or `fail`: debug still on, no crypt key, a folder that is not
 writable, migrations not run, the seeded `admin@localhost.com` still signing in with `admin`, the
 welcome page's terminal still routed, `/demo` still routed, routes not cached, profiling recording
-every request, recent errors.
+every request, recent errors. With `--url=https://example.com` it also says whether the site runs with
+opcache; without it every request compiles all its files again, and nothing else tells you. The terminal's php has
+its own settings, so the site is asked: a file with a random name is put in `public_html`, asked once and removed.
 
 `status`, `ready` and `map` take `--json`: one line that starts with `json:`.
 
