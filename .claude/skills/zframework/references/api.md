@@ -657,7 +657,7 @@ php terminal security key [--regen]
 php terminal release make [--name=x] [--date=Y-m-d] [--minify]
 php terminal run [--host=0.0.0.0] [--port=8080] [--opcache]
 php terminal run roadrunner serve|reset|workers|stop
-php terminal run server serve|reload|stop   # php-application-server, settings in server.json
+php terminal run server serve|status|reload|stop   # serve --watch while developing; php-application-server, settings in server.json
 php terminal bench run                  # request cost measurement
 php terminal bench web --url=https://x  # opcache + FPM processes of the site itself
 php terminal state check                # reports statics that would leak in a worker

@@ -56,7 +56,7 @@ class Run
     }
 
     /**
-     * php-application-server: serve in the foreground, show what the workers do, reload them after a deploy, stop.
+     * php-application-server: serve in the foreground (--watch: reload when a file changes), show what the workers do, reload them after a deploy, stop.
      *
      * @return mixed
      */
@@ -72,7 +72,7 @@ class Run
 
         if ($action === 'serve' || $action === 'status') {
             if (!is_file($binary)) return Terminal::text("[color=red]The server is not installed:[/color]\n[color=yellow]  composer require mustafaomereser/php-application-server:^1.4[/color]");
-            passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($binary) . ($action === 'status' ? ' --status ' : ' ') . escapeshellarg($config));
+            passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($binary) . ($action === 'status' ? ' --status ' : ' ') . escapeshellarg($config) . ($action === 'serve' && isset(Terminal::$parameters['--watch']) ? ' --watch' : ''));
             return;
         }
 

@@ -36,7 +36,8 @@ class Schedule
 
         # Skipped tasks were due, they just did not run - saying nothing was due
         # would send you looking for a scheduling bug that is not there.
-        if (!$reported) Terminal::text('[color=dark-gray]Nothing due this minute.[/color]');
+        # Only to somebody who looks: in a log it would be a line for every minute of the day.
+        if (!$reported && stream_isatty(STDOUT)) Terminal::text('[color=dark-gray]Nothing due this minute.[/color]');
     }
 
     /**

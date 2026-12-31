@@ -6,6 +6,8 @@
     "max-requests": 10000,
     "request-timeout": 300,
     "max-body": "16M",
+    "max-upload": "128M",
+    "slow-log": 3,
     "pid-file": "zFramework/storage/app-server.pid",
     "php": {
         "opcache.enable": 1,

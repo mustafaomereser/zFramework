@@ -617,7 +617,7 @@ a request to PHP and back: FPM answered about twice as many on the same cores (R
 `sockets`; never on shared hosting.
 
 ```bash
-composer require mustafaomereser/php-application-server:^1.4   # File::download() and Response::stream() need 1.4 there
+composer require mustafaomereser/php-application-server:^1.4   # File::download() and Response::stream() need 1.4 there, `max-upload`, `slow-log`, `programs` too
 php terminal run server [serve|status|reload|stop]   # settings: server.json; reload after every deploy
 ```
 

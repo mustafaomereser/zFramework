@@ -4102,6 +4102,7 @@ stay with FPM and `php terminal build` (§14.6), which has no part in this: work
 ```bash
 composer require mustafaomereser/php-application-server:^1.4
 php terminal run server           # serve, in the foreground
+php terminal run server --watch   # while developing: a saved file is in use a moment later
 php terminal run server status    # each worker: its request and for how long, memory
 php terminal run server reload    # after a deploy: new workers, no request lost
 php terminal run server stop
@@ -4118,6 +4119,8 @@ Settings are in `server.json` in the project root:
     "max-requests": 10000,
     "request-timeout": 300,
     "max-body": "16M",
+    "max-upload": "128M",
+    "slow-log": 3,
     "pid-file": "zFramework/storage/app-server.pid",
     "php": {
         "opcache.enable": 1,
@@ -4138,8 +4141,21 @@ named in the log; a job that needs longer belongs in the queue, or says so itsel
 refuses to start with them; a reload brings in a new version of it too. `listen` takes `unix:/path` too,
 which is about 40 % faster than TCP. The other options are in the server's README.
 
-**Everything under "What changes for your code" above applies**: statics, `die()`, `header()`, routes at boot. While
-developing, stay with FPM or `php terminal run`: with `validate_timestamps` 0 an edit shows after a reload only.
+**Everything under "What changes for your code" above applies**: statics, `die()`, `header()`, routes at boot. Without
+`--watch` an edit shows after a reload only.
+
+`max-upload` is the limit for forms with files. They go to the disk while they arrive, so it costs no memory; `max-body` is
+for everything else. Requests longer than `slow-log` seconds are in the log, with how much of the time was computing and
+not waiting. The queue and the schedule need no service and no crontab of their own, the server keeps them running, starts
+them again, and gives them the new code on a reload:
+
+```json
+    "programs": {
+        "queue": "php terminal queue work",
+        "mails": { "command": "php terminal queue work mails", "processes": 2 },
+        "schedule": { "command": "php terminal schedule run", "every": 60 }
+    },
+```
 
 nginx serves the files and passes the rest on:
 
@@ -4150,7 +4166,7 @@ server {
     listen 443 ssl;
     server_name example.com;
     root /var/www/myapp/public_html;
-    client_max_body_size 16m;                       # as max-body
+    client_max_body_size 128m;                      # as max-upload
 
     location / { try_files $uri @app; }
     location ~ \.php$ { try_files /dev/null @app; }  # never as a file: that would show the source
