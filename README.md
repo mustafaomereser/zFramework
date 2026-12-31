@@ -4111,7 +4111,7 @@ for a database (16 did best on 4 cores). Every worker keeps a database connectio
 slow query or another service, more are started, up to `max-workers`. It stops earlier by itself: at 80 %
 of the database's `max_connections`, which the worker asks for, and when the memory gets short. A worker with nothing
 to do gives the memory of its requests back. A page that takes longer than `request-timeout` seconds is ended and
-named in the log; a job that needs longer belongs in the queue. These need version 1.2 of the server, an older one
+named in the log; a job that needs longer belongs in the queue, or says so itself: `AppServer::timeout(0)` (version 1.3). These need version 1.2 of the server, an older one
 refuses to start with them; a reload brings in a new version of it too. `listen` takes `unix:/path` too,
 which is about 40 % faster than TCP. The other options are in the server's README.
 
@@ -4156,6 +4156,8 @@ RuntimeDirectory=myapp
 User=www-data
 Restart=always
 KillMode=mixed
+OOMPolicy=continue
+LimitNOFILE=65536
 TimeoutStopSec=40
 
 [Install]

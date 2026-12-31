@@ -622,7 +622,8 @@ php terminal run server [serve|reload|stop]   # settings: server.json; reload af
 ```
 
 `max-workers` is the most it grows to while all workers wait; `App::maxWorkers()` keeps that at 80 % of the database's
-`max_connections`. A request over `request-timeout` (300 s) is killed: longer work goes to the queue.
+`max_connections`. A request over `request-timeout` (300 s) is killed: longer work goes to the queue, or calls
+`AppServer::timeout(0)` (no limit from there on; `'default'` puts it back; a class of the package from 1.3, not of the framework).
 
 Its application is `zFramework/Kernel/app-server.php`, which defines `ZF_WORKER` too; all of the following applies to it.
 
