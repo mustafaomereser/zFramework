@@ -77,6 +77,7 @@ test('an error page reaches the visitor through the buffer RoadRunner keeps unde
     try {
         foreach ([false => 'An unexpected error occurred', true => 'zf-test-worker'] as $debug => $expected) {
             $GLOBALS['framework_config'] = ['debug' => (bool) $debug, 'error' => ['logging' => false, 'stream' => false]] + (include BASE_PATH . '/config/framework.php');
+            \zFramework\Core\Facades\Config::clearCache(); # read once per process: without this the lines above change nothing
             $level = ob_get_level();
             ob_start(); # RoadRunner's
             ob_start(); # worker.php's
@@ -85,12 +86,14 @@ test('an error page reaches the visitor through the buffer RoadRunner keeps unde
             ob_end_clean();
             same($level, ob_get_level());
             contains($expected, $body);
+            same($debug ? true : false, str_contains($body, 'zf-test-worker'), 'the message is for debug only');
             same(500, \zFramework\Core\Facades\Response::status());
             \zFramework\Run::resetState();
         }
     } finally {
         if ($config === null) unset($GLOBALS['framework_config']);
         else $GLOBALS['framework_config'] = $config;
+        \zFramework\Core\Facades\Config::clearCache();
         $routes->setValue(null, $table);
     }
 });
