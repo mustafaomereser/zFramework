@@ -4033,7 +4033,8 @@ route files are read once, when the worker starts. `route/dynamic/` is the excep
 `Run::handle()` restores the booted table and re-reads that directory on every
 request, under a worker as under FPM — so a definition there can depend on request
 state. Anything in the other files cannot; conditions that vary per request belong
-in middleware, not in a route file.
+in middleware, not in a route file. With debug off a worker lists the directory once:
+a file added to it is seen after a reload, like every other route file.
 
 **Errors and `force-https` under a worker.** The error page is rendered into the
 worker's response with a real 500 status, exactly as under FPM. `force-https` is

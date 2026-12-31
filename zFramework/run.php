@@ -598,6 +598,30 @@ class Run
     }
 
     /**
+     * The files of route/dynamic, once a worker has been through them.
+     */
+    private static ?array $dynamic = null;
+
+    /**
+     * Run route/dynamic. A worker lists the directory once: a new file there waits for
+     * the reload every other route file waits for, unless debug is on.
+     */
+    private static function dynamicRoutes(): void
+    {
+        if (self::$dynamic !== null) {
+            foreach (self::$dynamic as $file) include $file;
+            return;
+        }
+
+        $path = str_replace('\\', '/', BASE_PATH . '/route/dynamic');
+        $from = count(self::$included);
+        self::includer($path);
+
+        if (defined('ZF_WORKER') && !Config::debug())
+            self::$dynamic = array_values(array_filter(array_slice(self::$included, $from), fn($file) => str_starts_with($file, "$path/")));
+    }
+
+    /**
      * Send a signal's response and consume what it displayed.
      *
      * Alerts and JustOneTime data outlive a redirect: the page it leads to is
@@ -679,7 +703,7 @@ class Run
             # depend on request state, so they are re-evaluated every time and never
             # accumulate. A cached table could not hold them at all.
             \zFramework\Core\Route::restoreTable(self::$bootRoutes, self::$bootIndex);
-            self::includer(BASE_PATH . '/route/dynamic');
+            self::dynamicRoutes();
 
             # Every route is registered by now: resolve the request once, then run it.
             \zFramework\Core\Route::match();

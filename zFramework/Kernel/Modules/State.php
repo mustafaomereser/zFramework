@@ -29,6 +29,7 @@ class State
         'zFramework\Run::$loadtime'                    => 'set once at boot',
         'zFramework\Run::$stateful'                    => 'names of classes, not what they hold',
         'zFramework\Run::$included'                    => 'trimmed to the boot snapshot by resetState()',
+        'zFramework\Run::$dynamic'                     => 'names of files, listed once',
         'zFramework\Run::$modules'                     => 'the module list, discovered at boot',
         'zFramework\Core\Route::$routes'               => 'the route table - the reason to boot once',
         'zFramework\Core\Route::$caching'              => 'read from config/route.php at boot',
