@@ -117,9 +117,13 @@ class Cookie
      */
     private static function buildHeader(string $name, string $value, array $options): string
     {
-        # rawurlencode, matching how the worker decodes: urlencode would turn a
-        # space into "+", which is indistinguishable from a real "+" in base64.
-        $header = rawurlencode($name) . '=' . rawurlencode($value);
+        # The name as setcookie() sends it, unencoded; keyparse() left nothing in it that
+        # may not be there. Encoded, a "/" made it a second cookie next to the one the same
+        # site had set under FPM, and signing out removed only one of the two.
+        #
+        # rawurlencode for the value, matching how the worker decodes: urlencode would turn
+        # a space into "+", which is indistinguishable from a real "+" in base64.
+        $header = $name . '=' . rawurlencode($value);
 
         if ($options['expires']) $header .= '; Expires=' . gmdate('D, d M Y H:i:s T', $options['expires']) . '; Max-Age=' . max(0, $options['expires'] - time());
         if (strlen($options['path'] ?? ''))   $header .= '; Path=' . $options['path'];
