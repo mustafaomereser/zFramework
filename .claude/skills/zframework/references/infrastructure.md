@@ -812,6 +812,18 @@ TestKit: `Test::db()` (the --db key), `Test::table('x')` → `zf_test_x`
 (THE naming contract — nothing else may be created), `Test::pdo()`,
 `Test::cleanup(fn)` (runs after failures and fatals too).
 
+**Fakes** - use them instead of writing a wrapper, an interface or a config switch for the tests:
+
+```php
+cURL::fake(['api.bank.com/*' => ['id' => 7], '*' => cURL::answer($body, 422, $headers)]);  // or int status, cURL::failure(), fn(array $request) => ...
+cURL::sent(?string $pattern = null): array     // [method, url, headers (lower-cased names), body]
+Mail::fake();   Mail::sent(?string $to = null): array      // to, cc, bcc, subject (config prefix included), message, altbody, attachements
+Queue::fake();  Queue::pushed(array|string|null $job = null): array   // job, payload, queue, delay, key; Queue::run($entry) runs one
+```
+
+First matching pattern wins, a url nothing matches throws, `cURL::fake()` = empty 200 for all. Off again:
+`cURL::fake(null)`, `Mail::fake(false)`, `Queue::fake(false)`. This process only - not a `php -S` child.
+
 Shipped files: `db` `validator` `view` `helpers` `http` `pgsql` `mongo` `migrate-create` ... - `pgsql` and `mongo` pick
 their server from connections.php/config or the `ZF_PGSQL_TEST` / `ZF_MONGO_TEST` env vars and
 skip cleanly when neither is there.

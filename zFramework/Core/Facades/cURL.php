@@ -21,7 +21,18 @@ class cURL
     const CONNECT_TIMEOUT = 10;
     const TIMEOUT         = 30;
 
+    /**
+     * fake() only: url pattern => answer, or null when requests really go out.
+     */
+    private static ?array $fake = null;
+
+    /**
+     * fake() only: what would have been sent.
+     */
+    private static array $sent = [];
+
     private \CurlHandle $handle;
+    private string $url;
     private mixed $postFields = null;
     private bool $post        = false;
     private ?string $method   = null;
@@ -37,6 +48,7 @@ class cURL
     {
         $request = new self();
         $request->handle = curl_init($url);
+        $request->url    = $url;
         curl_setopt_array($request->handle, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HEADER         => false,
@@ -146,6 +158,8 @@ class cURL
         # options(), which this would replace.
         if (!$this->ownHeaders) $this->headers['x-request-id'] ??= 'X-Request-Id: ' . RequestId::get();
 
+        if (self::$fake !== null) return $this->pretend($callback);
+
         if ($this->headers) curl_setopt($this->handle, CURLOPT_HTTPHEADER, array_values($this->headers));
 
         $headers = [];
@@ -166,5 +180,99 @@ class cURL
         if ($callback != null) return $callback($response, $info, $error);
 
         return $response;
+    }
+
+    // ── tests ──
+
+    /**
+     * For tests: no request leaves the process, and each is answered from here.
+     *
+     *   cURL::fake([
+     *       'api.bank.com/charge' => ['id' => 7],                 // 200, as JSON
+     *       'api.bank.com/*'      => cURL::answer('nope', 422),
+     *       'slow.example.com/*'  => cURL::failure(),             // no answer at all
+     *       '*'                   => fn(array $request) => ...,   // any of these
+     *   ]);
+     *
+     * The first pattern that matches answers; with or without the scheme, and without
+     * the query string. A url nothing matches throws. With no patterns, everything
+     * gets an empty 200.
+     *
+     * @param array|null $answers Null: back to real requests.
+     */
+    public static function fake(?array $answers = ['*' => '']): void
+    {
+        self::$fake = $answers;
+        self::$sent = [];
+    }
+
+    /**
+     * For fake(): an answer with its status and headers. An array is sent as JSON.
+     */
+    public static function answer(string|array $body = '', int $status = 200, array $headers = []): \stdClass
+    {
+        if (is_array($body)) $headers += ['content-type' => 'application/json'];
+        return (object) [
+            'body'    => is_array($body) ? json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : $body,
+            'status'  => $status,
+            'headers' => array_change_key_case($headers, CASE_LOWER),
+            'error'   => ['error_no' => 0, 'error_message' => ''],
+        ];
+    }
+
+    /**
+     * For fake(): a request that got no answer. A timeout unless told otherwise.
+     */
+    public static function failure(string $message = 'Operation timed out', int $code = CURLE_OPERATION_TIMEDOUT): \stdClass
+    {
+        return (object) ['body' => false, 'status' => 0, 'headers' => [], 'error' => ['error_no' => $code, 'error_message' => $message]];
+    }
+
+    /**
+     * The requests made since fake(): method, url, headers (names lower-cased), body.
+     *
+     * @param string|null $pattern Only those to this url, as in fake().
+     * @return array
+     */
+    public static function sent(?string $pattern = null): array
+    {
+        return $pattern === null ? self::$sent : array_values(array_filter(self::$sent, fn($request) => self::matches($pattern, $request['url'])));
+    }
+
+    private static function matches(string $pattern, string $url): bool
+    {
+        $bare = preg_replace('#^https?://#i', '', $url);
+        foreach ([$url, $bare, strtok($url, '?'), strtok($bare, '?')] as $candidate) if ($pattern === $candidate || fnmatch($pattern, $candidate)) return true;
+        return false;
+    }
+
+    private function pretend(?\Closure $callback): mixed
+    {
+        $headers = [];
+        foreach ($this->headers as $name => $line) $headers[$name] = trim((string) substr(strstr($line, ':') ?: ':', 1));
+
+        self::$sent[] = $request = [
+            'method'  => $this->method ?? ($this->post ? 'POST' : 'GET'),
+            'url'     => $this->url,
+            'headers' => $headers,
+            'body'    => $this->postFields,
+        ];
+
+        foreach (self::$fake as $pattern => $answer) if (self::matches((string) $pattern, $this->url)) {
+            if ($answer instanceof \Closure) $answer = $answer($request);
+            if (is_int($answer)) $answer = self::answer('', $answer);
+            if (!$answer instanceof \stdClass) $answer = self::answer(is_array($answer) ? $answer : (string) $answer);
+
+            if (!$callback) return $answer->body;
+            return $callback($answer->body, [
+                'url'          => $this->url,
+                'http_code'    => $answer->status,
+                'content_type' => $answer->headers['content-type'] ?? null,
+                'total_time'   => 0.0,
+                'headers'      => $answer->headers,
+            ], $answer->error);
+        }
+
+        throw new \RuntimeException("cURL::fake() has no answer for {$request['method']} {$this->url}.");
     }
 }

@@ -2919,6 +2919,35 @@ class TPost extends Model
 }
 ```
 
+**Nothing has to leave the process.** Code that calls a bank, sends a mail or pushes a job is tested by
+faking the three; the code itself stays as it is:
+
+```php
+test('an order is charged once and the customer is told', function () {
+    cURL::fake([
+        'api.bank.com/charge' => ['id' => 7],                    // 200, as JSON
+        'api.bank.com/*'      => cURL::answer('nope', 422),      // body, status, headers
+        'slow.example.com/*'  => cURL::failure(),                // a timeout: body false
+        '*'                   => fn(array $request) => 503,      // decided per request
+    ]);
+    Mail::fake();
+    Queue::fake();
+
+    (new OrderController)->store(...);
+
+    same(1, count(cURL::sent('api.bank.com/charge')));           // method, url, headers, body
+    same('Your order', Mail::sent('ali@example.com')[0]['subject']);
+    same(['order' => 12], Queue::pushed(ShipOrder::class)[0]['payload']);
+});
+```
+
+The first pattern that matches the url answers (scheme and query string may be left out); a url nothing
+matches throws, so a test never reaches the network by accident. `cURL::fake()` alone answers everything
+with an empty 200. `Mail::fake()` works with `mail.sending` off. A faked push runs nothing;
+`Queue::run(Queue::pushed()[0])` does that one job. `cURL::fake(null)`, `Mail::fake(false)` and
+`Queue::fake(false)` turn them off, and every test file is its own process anyway. They hold in this
+process only: a server started with `php -S` for the test sends for real.
+
 The exit code is 1 when anything failed, so `php terminal tests` is a CI step
 as it stands. Only `--db` and `--filter` reach the per-file process; other flags
 are dropped. The shipped files (`db`, `validator`, `view`, `helpers`, `http`,

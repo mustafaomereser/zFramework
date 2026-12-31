@@ -332,6 +332,10 @@ Live by default; nothing is stored unless a page declares it. Never stores a non
 request with an auth cookie, a non-200, a body with a csrf token, or anything private or
 varying. Detail and the invalidation patterns: **`references/caching.md`**.
 
+### Fakes for tests
+
+`cURL::fake(?array $answers)` / `cURL::sent()`, `Mail::fake()` / `Mail::sent()`, `Queue::fake()` / `Queue::pushed()`: `infrastructure.md`, "Tests".
+
 ### Log
 ```php
 Log::debug|info|warning|error(string $message, array $context = []): void   // the line ends in request=<id>

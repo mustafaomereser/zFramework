@@ -24,6 +24,50 @@ class Mail
      */
     private static bool $booted = false;
 
+    /**
+     * fake() only: the mails that would have gone out. Null when they really do.
+     */
+    private static ?array $fake = null;
+
+    /**
+     * For tests: nothing is sent or queued, sent() says what would have been. Works
+     * with `sending` off too.
+     *
+     * @param bool $on False: back to real mail.
+     */
+    public static function fake(bool $on = true): void
+    {
+        self::$fake = $on ? [] : null;
+    }
+
+    /**
+     * The mails since fake(): to, cc, bcc, subject, message, altbody, attachements.
+     *
+     * @param string|null $to Only those that went to this address, cc and bcc included.
+     * @return array
+     */
+    public static function sent(?string $to = null): array
+    {
+        return array_values(array_filter(self::$fake ?? [], fn($mail) => $to === null || in_array($to, array_merge($mail['to'], $mail['cc'], $mail['bcc']), true)));
+    }
+
+    private static function pretend(array $data): bool
+    {
+        if (!count(self::$toMail)) throw new \Exception(_l('errors.mail.must-set-a-mail'));
+
+        self::$fake[] = [
+            'to'      => self::$toMail,
+            'cc'      => self::$cc,
+            'bcc'     => self::$bcc,
+            'subject' => Config::get('mail.subject') . ($data['subject'] ?? ''),
+        ] + $data + ['message' => '', 'altbody' => null, 'attachements' => []];
+
+        self::clearTo();
+        self::clearCc();
+        self::clearBcc();
+        return true;
+    }
+
     private static $security = [
         'tls' => PHPMailer::ENCRYPTION_STARTTLS,
         'ssl' => PHPMailer::ENCRYPTION_SMTPS
@@ -194,6 +238,8 @@ class Mail
      */
     public static function send(array $data): bool
     {
+        if (self::$fake !== null) return self::pretend($data);
+
         self::boot();
 
         if (!self::$sending) throw new \Exception(_l('errors.mail.sending-is-false'));
@@ -231,6 +277,8 @@ class Mail
      */
     public static function sendNow(array $data): bool
     {
+        if (self::$fake !== null) return self::pretend($data);
+
         self::boot();
 
         if (!self::$sending) throw new \Exception(_l('errors.mail.sending-is-false'));

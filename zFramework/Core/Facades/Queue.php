@@ -47,6 +47,33 @@ class Queue
     private static ?array $running = null;
 
     /**
+     * fake() only: what was pushed. Null when jobs are really queued.
+     */
+    private static ?array $fake = null;
+
+    /**
+     * For tests: a push is noted and nothing runs. pushed() says what there is;
+     * run() with one of those does the job on the spot.
+     *
+     * @param bool $on False: back to the real queue.
+     */
+    public static function fake(bool $on = true): void
+    {
+        self::$fake = $on ? [] : null;
+    }
+
+    /**
+     * The jobs pushed since fake(): job, payload, queue, delay, key.
+     *
+     * @param array|string|null $job Only these: a class, or [Class::class, 'method'].
+     * @return array
+     */
+    public static function pushed(array|string|null $job = null): array
+    {
+        return array_values(array_filter(self::$fake ?? [], fn($entry) => $job === null || in_array(self::name($job), [self::name($entry['job']), self::jobClass($entry['job'])], true)));
+    }
+
+    /**
      * Where jobs are kept, or null when there is nowhere.
      *
      * @return DatabaseDriver|RedisDriver|null
@@ -71,7 +98,7 @@ class Queue
      */
     public static function available(): bool
     {
-        return self::driver() !== null;
+        return self::$fake !== null || self::driver() !== null;
     }
 
     /**
@@ -106,6 +133,12 @@ class Queue
             'attempts'  => 0,
             'request'   => RequestId::get(),
         ];
+
+        if (self::$fake !== null) {
+            if ($key !== null && in_array($key, array_column(self::$fake, 'key'), true)) return false;
+            self::$fake[] = $entry + ['delay' => max(0, $delay)];
+            return true;
+        }
 
         $pushed = self::driver()?->push($entry, max(0, $delay));
         if ($pushed !== null) return $pushed;

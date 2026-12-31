@@ -133,6 +133,7 @@ README.md       107 KB full reference; section numbers below
 | The files every request loads in one (optional, for production) | `php terminal build` — see `references/infrastructure.md` (Build) before suggesting it | §14.6 |
 | Rate limiting | `RateLimit::` + `Throttle` middleware | §6.1 |
 | Tests (no PHPUnit) | `tests/*.php` + `php terminal tests` | §14.4 |
+| Faking outgoing HTTP, mail and queue in a test | `cURL::fake()` `Mail::fake()` `Queue::fake()` | §14.4 |
 | MongoDB (collections, relations that cross into SQL, no joins) | `MongoModel` + `Mongo::` + `mongo` terminal | §2.9 |
 | Scheduled tasks, one crontab line | `Schedule::` + `schedule/` | §14.1 |
 | A cron job in its own process | `cron/` + `cron/cron.php` | §14.2 |
