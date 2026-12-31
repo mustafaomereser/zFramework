@@ -10,7 +10,9 @@ class Run
      * Run the project.
      * Usage: php terminal run [--host=0.0.0.0] [--port=8080]
      * Usage: php terminal run roadrunner [serve|reset|workers|stop]
+     * Usage: php terminal run server [serve|reload|stop]
      * @param roadrunner (optional) run under RoadRunner instead of the dev server
+     * @param server (optional) run under php-application-server, see server.json
      * @param --host (optional)
      * @param --port (optional)
      * @param --opcache (optional) run with opcache.
@@ -18,6 +20,7 @@ class Run
     public static function begin()
     {
         if (strtolower((string) @Terminal::$commands[1]) === 'roadrunner') return self::roadrunner();
+        if (strtolower((string) @Terminal::$commands[1]) === 'server') return self::server();
 
         chdir(config('app.public'));
 
@@ -50,6 +53,34 @@ class Run
         if (in_array('--opcache', Terminal::$parameters)) $opcache = '-d opcache.enable=1 -d opcache.enable_cli=1 -d opcache.validate_timestamps=1 -d opcache.revalidate_freq=0 -d opcache.memory_consumption=128 -d opcache.max_accelerated_files=20000';
 
         shell_exec("php $opcache -S $server:$port");
+    }
+
+    /**
+     * php-application-server: serve in the foreground, reload the workers after a deploy, stop.
+     *
+     * @return mixed
+     */
+    private static function server()
+    {
+        $action = strtolower((string) (@Terminal::$commands[2] ?: 'serve'));
+        $config = BASE_PATH . '/server.json';
+        $binary = FRAMEWORK_PATH . '/vendor/bin/app-server';
+
+        if (!in_array($action, ['serve', 'reload', 'stop'], true)) return Terminal::text("[color=red]Unknown sub-command `$action`. Use: serve, reload, stop.[/color]");
+        if (!is_file($config)) return Terminal::text('[color=red]server.json not found in ' . BASE_PATH . '[/color]');
+        if (!function_exists('posix_kill')) return Terminal::text('[color=red]It needs the PHP extensions pcntl, posix and sockets - Linux, or WSL on Windows.[/color]');
+
+        if ($action === 'serve') {
+            if (!is_file($binary)) return Terminal::text("[color=red]The server is not installed:[/color]\n[color=yellow]  composer require mustafaomereser/php-application-server[/color]");
+            passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($binary) . ' ' . escapeshellarg($config));
+            return;
+        }
+
+        $file = (string) (json_decode((string) file_get_contents($config), true)['pid-file'] ?? '');
+        if ($file !== '' && $file[0] !== '/') $file = BASE_PATH . "/$file";
+        $pid = (int) @file_get_contents($file);
+        if ($pid < 1 || !@posix_kill($pid, $action === 'stop' ? SIGTERM : SIGHUP)) return Terminal::text('[color=red]The server is not running, or it belongs to another user.[/color]');
+        Terminal::text($action === 'stop' ? '[color=green]Stopping: running requests finish first.[/color]' : '[color=green]New workers are starting; the old ones finish their requests. If the new code does not start, the old workers stay - see the log.[/color]');
     }
 
     /**

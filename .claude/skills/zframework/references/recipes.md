@@ -507,7 +507,8 @@ php terminal inspect ready --url=https://example.com   # what is still not fit f
 - Enable APCu (GlobalCache uses it)
 - More than ~4000 simultaneous clients: raise `net.core.somaxconn` and FPM's `listen.backlog`
   together (16384), or nginx answers 502 to what does not fit the queue
-- Full list: README §19, and §20 for RoadRunner
+- Own Linux server and boot time matters: php-application-server, README §20.1. Not on shared hosting
+- Full list: README §19, and §20 for long-running workers
 
 ---
 

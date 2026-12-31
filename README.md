@@ -125,6 +125,7 @@ replacement for it.
 - [18. cPanel](#18-cpanel)
 - [19. Going to Production](#19-going-to-production)
 - [20. RoadRunner](#20-roadrunner)
+  - [20.1. php-application-server](#201-php-application-server)
 - [21. Push Notifications](#21-push-notifications)
 - [22. Pusher Channels](#22-pusher-channels)
 
@@ -2778,6 +2779,9 @@ What behaves differently in a project that changes nothing:
 - **`Defer::after()` jobs are dropped when the request ends in an error** (§7.1), unless `always: true`.
 - **Log lines end in `request=<id>`** (§8.3). Something that parses them has to expect it.
 
+- **Under a long-running worker cookies carry the name they have under FPM** (§20). It was encoded there, so a site that
+  changed from one to the other left two sign-in cookies in the browser. Under RoadRunner visitors sign in once more.
+
 Yours to do:
 
 - `App/Middlewares/Language.php`: pass `false` as the second argument of `Lang::locale()`, and the language cookie is
@@ -2785,7 +2789,7 @@ Yours to do:
 - `config/framework.php`: the `queue` block (`update --config` adds it), for `'driver' => 'database'` on a host without
   Redis. Without the block it is Redis, as before.
 
-New: `chunk()` for tables of any size (§2), `->replica()` and `read` for read replicas (§2.10), `cURL::fake()`,
+New: `php terminal run server` (§20.1; an older project creates `server.json` itself), `chunk()` for tables of any size (§2), `->replica()` and `read` for read replicas (§2.10), `cURL::fake()`,
 `Mail::fake()` and `Queue::fake()` in tests (§14.4), the request id (§8.3), `inspect ready --url=` (§14.5).
 
 ### Upgrading to 3.5.0
@@ -3897,7 +3901,7 @@ RoadRunner   : boot once, then handle only
 RoadRunner spends more than it saves passing the request to PHP and back. On the same four cores an
 empty API answer did 20,700 req/s under FPM and 8,300 under RoadRunner; one row from MySQL, 8,400
 and 4,100. It pays when your own application has something expensive to load once, not for the
-framework's sake.
+framework's sake. What does pay on a server of your own is §20.1: the same idea without the hand-over.
 
 ### Running it
 
@@ -4021,6 +4025,101 @@ retried.
 
 A useful test: send two requests as different users through the same worker and
 assert the second response contains nothing of the first.
+
+### 20.1. php-application-server
+
+[php-application-server](https://github.com/mustafaomereser/php-application-server) keeps the application
+in memory as RoadRunner does, but it is PHP itself: nginx talks to the worker directly and nothing is handed
+over. On the same four cores, 4 workers, FPM with `php terminal build`:
+
+| requests/s | PHP-FPM | php-application-server |
+|---|---|---|
+| Empty page | 14,900 | 56,300 |
+| 20 rows from MySQL | 7,100 | 16,400 |
+| Start page, a new session for every request | 5,400 | 5,800 |
+
+The gain is the boot and the class loading, about 0.2-0.3 ms of a request. A page that spends 50 ms in queries
+stays a 50 ms page. It needs a Linux server of your own with `pcntl`, `posix` and `sockets`; on shared hosting
+stay with FPM and `php terminal build` (§14.6), which has no part in this: workers read the files themselves.
+
+```bash
+composer require mustafaomereser/php-application-server
+php terminal run server           # serve, in the foreground
+php terminal run server reload    # after a deploy: new workers, no request lost
+php terminal run server stop
+```
+
+Settings are in `server.json` in the project root:
+
+```json
+{
+    "app": "zFramework/Kernel/app-server.php",
+    "listen": "127.0.0.1:8080",
+    "workers": 4,
+    "max-requests": 1000,
+    "max-body": "16M",
+    "pid-file": "zFramework/storage/app-server.pid",
+    "php": {
+        "opcache.enable": 1,
+        "opcache.enable_cli": 1,
+        "opcache.validate_timestamps": 0,
+        "opcache.jit": "tracing",
+        "opcache.jit_buffer_size": "64M"
+    }
+}
+```
+
+`workers` is how many requests run at the same time: 1-2 per core for pages that compute, more for pages that wait
+for a database (16 did best on 4 cores). Every worker keeps a database connection. `listen` takes `unix:/path` too,
+which is about 40 % faster than TCP. The other options are in the server's README.
+
+**Everything under "What changes for your code" above applies**: statics, `die()`, `header()`, routes at boot. While
+developing, stay with FPM or `php terminal run`: with `validate_timestamps` 0 an edit shows after a reload only.
+
+nginx serves the files and passes the rest on:
+
+```nginx
+upstream app { server unix:/run/myapp/app.sock; }   # no keepalive here, see the server's README
+
+server {
+    listen 443 ssl;
+    server_name example.com;
+    root /var/www/myapp/public_html;
+    client_max_body_size 16m;                       # as max-body
+
+    location / { try_files $uri @app; }
+    location ~ \.php$ { try_files /dev/null @app; }  # never as a file: that would show the source
+    location ~ /\.(?!well-known/) { return 404; }
+
+    location @app {
+        proxy_pass http://app;
+        proxy_http_version 1.1;
+        proxy_set_header Connection close;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;  # without it every request counts as http
+    }
+}
+```
+
+As a service, `/etc/systemd/system/myapp.service`:
+
+```ini
+[Service]
+ExecStart=/usr/bin/php /var/www/myapp/zFramework/vendor/bin/app-server /var/www/myapp/server.json --listen=unix:/run/myapp/app.sock
+ExecReload=/bin/kill -HUP $MAINPID
+RuntimeDirectory=myapp
+User=www-data
+Restart=always
+KillMode=mixed
+TimeoutStopSec=40
+
+[Install]
+WantedBy=multi-user.target
+```
+
+then `systemctl reload myapp` ends a deploy. `php terminal tests run app-server` runs the sign-in, form and session
+tests on it.
 
 ---
 

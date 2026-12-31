@@ -612,6 +612,17 @@ php terminal run roadrunner stop
 **Do not suggest it for speed.** With opcache on the boot it saves is smaller than what it costs to hand
 a request to PHP and back: FPM answered about twice as many on the same cores (README §20).
 
+**For speed on an own Linux server: php-application-server** (README §20.1), PHP workers that nginx talks to directly:
+56,300 empty pages/s against 14,900 under FPM, 16,400 against 7,100 with 20 rows from MySQL. Needs `pcntl`, `posix`,
+`sockets`; never on shared hosting.
+
+```bash
+composer require mustafaomereser/php-application-server
+php terminal run server [serve|reload|stop]   # settings: server.json; reload after every deploy
+```
+
+Its application is `zFramework/Kernel/app-server.php`, which defines `ZF_WORKER` too; all of the following applies to it.
+
 The binary is looked up in the project root, then `zFramework/vendor/bin/`, then PATH.
 Keep it behind nginx in production (TLS + static files); same vhost as FPM with `proxy_pass`
 instead of `fastcgi_pass`.
