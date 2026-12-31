@@ -86,8 +86,8 @@ test('an app without credentials neither sends nor breaks', function () use ($co
 $dir = sys_get_temp_dir() . '/zf_pusher_stub_' . getmypid();
 @mkdir($dir);
 file_put_contents("$dir/index.php", '<?php file_put_contents(__DIR__ . "/last.json", json_encode(["method" => $_SERVER["REQUEST_METHOD"], "uri" => $_SERVER["REQUEST_URI"], "body" => file_get_contents("php://input"), "type" => $_SERVER["CONTENT_TYPE"] ?? ""])); header("Content-Type: application/json"); echo "{}";');
-$port = random_int(8700, 8799);
-$stub = @proc_open(escapeshellarg(PHP_BINARY) . " -S 127.0.0.1:$port " . escapeshellarg("$dir/index.php"), [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']], $pipes, $dir, null, ['bypass_shell' => true]);
+$port = Test::port();
+$stub = @proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$dir/index.php"], [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']], $pipes, $dir, null, ['bypass_shell' => true]);
 Test::cleanup(function () use ($stub, $dir) {
     if (is_resource($stub)) {
         $pid = proc_get_status($stub)['pid'] ?? null;

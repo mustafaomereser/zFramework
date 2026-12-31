@@ -144,6 +144,21 @@ class TestKit
     }
 
     /**
+     * A free port for a server a test starts.
+     *
+     * Start it with an array, [PHP_BINARY, '-S', ...]: a string goes through a
+     * shell on Linux, proc_terminate() ends the shell and the server stays.
+     * @return int
+     */
+    public static function port(): int
+    {
+        $socket = stream_socket_server('tcp://127.0.0.1:0');
+        $port   = (int) substr(strrchr(stream_socket_get_name($socket, false), ':'), 1);
+        fclose($socket);
+        return $port;
+    }
+
+    /**
      * Register teardown work. Runs when the file is done - after a failure,
      * a fatal, or ctrl+c alike (the runner flushes these from shutdown).
      *

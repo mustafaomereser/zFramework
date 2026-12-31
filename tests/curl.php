@@ -27,10 +27,10 @@ foreach ($_FILES as $k => $f) $files[$k] = ['name' => $f['name'], 'type' => $f['
 echo json_encode(['method' => $_SERVER['REQUEST_METHOD'], 'path' => $path, 'headers' => $headers, 'post' => $_POST, 'body' => file_get_contents('php://input'), 'files' => $files]);
 STUB);
 
-$port = random_int(8900, 8999);
+$port = Test::port();
 $base = "http://127.0.0.1:$port";
 $null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
-$stub = @proc_open(escapeshellarg(PHP_BINARY) . " -S 127.0.0.1:$port " . escapeshellarg("$dir/index.php"), [1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']], $pipes, $dir, null, ['bypass_shell' => true]);
+$stub = @proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$dir/index.php"], [1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']], $pipes, $dir, null, ['bypass_shell' => true]);
 
 Test::cleanup(function () use ($stub, $dir) {
     if (is_resource($stub)) {

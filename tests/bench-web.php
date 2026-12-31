@@ -7,7 +7,7 @@
  * site's php, not the terminal's, and leave nothing in the document root.
  */
 
-$port = random_int(8500, 8599);
+$port = Test::port();
 $null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
 $srv  = @proc_open([PHP_BINARY, '-d', 'opcache.enable=0', '-S', "127.0.0.1:$port", '-t', PUBLIC_DIR], [1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']], $pipes, BASE_PATH);
 Test::cleanup(function () use ($srv) {

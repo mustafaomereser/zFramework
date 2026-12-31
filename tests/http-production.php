@@ -7,7 +7,7 @@
  * framework with its own config and a database nobody listens on.
  */
 
-$port   = random_int(8700, 8799);
+$port   = Test::port();
 $router = tempnam(sys_get_temp_dir(), 'zfprod');
 $log    = tempnam(sys_get_temp_dir(), 'zfprod');
 $before = glob(ERROR_LOG_DIR . '/*') ?: [];
@@ -33,7 +33,7 @@ zFramework\Run::begin();
 ');
 
 $srv = @proc_open(
-    escapeshellarg(PHP_BINARY) . " -d display_errors=1 -S 127.0.0.1:$port -t public_html " . escapeshellarg($router),
+    [PHP_BINARY, '-d', 'display_errors=1', '-S', "127.0.0.1:$port", '-t', 'public_html', $router],
     [1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
     $pipes,
     BASE_PATH,

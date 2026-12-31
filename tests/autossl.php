@@ -32,7 +32,7 @@ openssl_x509_export($caCert, $caCertPem);
 file_put_contents("$dir/ca.key", $caKeyPem);
 file_put_contents("$dir/ca.crt", $caCertPem);
 
-$port  = random_int(8800, 8899);
+$port  = Test::port();
 $base  = "http://127.0.0.1:$port";
 $state = function (?array $set = null) use ($dir) {
     $now = json_decode((string) @file_get_contents("$dir/state.json"), true) ?: [];
@@ -169,7 +169,7 @@ if (preg_match('#^/cert/(\d+)$#', $path, $a)) {
 $problem(404, 'malformed', "no $path");
 STUB);
 
-$stub = @proc_open(escapeshellarg(PHP_BINARY) . " -S 127.0.0.1:$port " . escapeshellarg("$dir/index.php"), [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']], $pipes, $dir, null, ['bypass_shell' => true]);
+$stub = @proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$dir/index.php"], [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']], $pipes, $dir, null, ['bypass_shell' => true]);
 
 # The client writes accounts and certificates under $storage_path, and challenge
 # files under public_html/.well-known - both put back afterwards.

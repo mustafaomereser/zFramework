@@ -8,9 +8,9 @@
  * Skipped whole when the server cannot start (port policy, missing binary).
  */
 
-$port = random_int(8600, 8699);
+$port = Test::port();
 $srv  = @proc_open(
-    isset($server) ? $server($port) : escapeshellarg(PHP_BINARY) . " -S 127.0.0.1:$port -t public_html public_html/index.php", # tests/app-server.php brings its own
+    isset($server) ? $server($port) : [PHP_BINARY, '-S', "127.0.0.1:$port", '-t', 'public_html', 'public_html/index.php'], # tests/app-server.php brings its own
     [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']],
     $pipes,
     BASE_PATH,

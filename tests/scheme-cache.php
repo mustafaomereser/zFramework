@@ -44,7 +44,7 @@ file_put_contents("$dir/index.php", '<?php
     if (isset($_GET["paginate"])) $db->paginate(5);
     echo json_encode(["columns" => $db->columns(), "copies" => count(array_filter(get_included_files(), fn($f) => preg_match("#/_schemes/[0-9a-f]{32}\.php$#", str_replace("\\\\", "/", $f)))), "session" => session_id()]);');
 
-$port = random_int(8700, 8799);
+$port = Test::port();
 $null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
 $srv  = @proc_open([PHP_BINARY, '-d', 'opcache.enable=1', '-d', 'opcache.validate_timestamps=0', '-d', 'opcache.file_update_protection=0', '-S', "127.0.0.1:$port", "$dir/index.php"], [1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']], $pipes, BASE_PATH, null, ['bypass_shell' => true]);
 

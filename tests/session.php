@@ -81,7 +81,7 @@ test('a new id takes the changes along', function () use ($child) {
  * Real requests, since a new visitor's session is only held open under a web
  * server. Every operation of the store is counted.
  */
-$port = random_int(8700, 8799);
+$port = Test::port();
 file_put_contents("$dir/web.php", '<?php
     require ' . var_export(BASE_PATH . '/zFramework/Core/Facades/Session.php', true) . ';
     use zFramework\Core\Facades\Session;
