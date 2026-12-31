@@ -278,6 +278,37 @@ return [
     ],
 
     /**
+     * Queue: where Queue::push() keeps jobs for `php terminal queue work`.
+     *
+     * driver   redis     Needs redis.enabled above. Without it, as `sync`.
+     *          database  A table on MySQL, MariaDB or PostgreSQL, for a host with
+     *                    no Redis. `php terminal queue table` writes its migration.
+     *          sync      Nowhere: a job runs after the response of the request that
+     *                    pushed it, with no retry.
+     * db       Connection from database/connections.php; null is the first one.
+     * tries    Attempts before a job is put among the failed ones.
+     * backoff  Seconds before each retry. The last one repeats.
+     * timeout  Seconds one job may run; 0 is no limit. Enforced where the pcntl
+     *          extension is loaded. A job whose worker died is picked up again a
+     *          minute after this has passed.
+     *
+     * remember How long after a job is done its key is still refused, in seconds.
+     *          Only for jobs pushed with `key:`.
+     *
+     * A job class overrides the last four with public $tries, $backoff, $timeout,
+     * $remember.
+     */
+    'queue' => [
+        'driver'  => 'redis',
+        'db'      => null,
+        'table'   => 'queue_jobs',
+        'tries'   => 3,
+        'backoff' => [10, 60, 300],
+        'timeout' => 900,
+        'remember' => 86400,
+    ],
+
+    /**
      * Profiling: what requests cost, and what the queries inside them do.
      *
      * Off by default. Records go to analysis/profiling/ and the Profiling module

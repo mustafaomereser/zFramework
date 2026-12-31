@@ -29,7 +29,7 @@ return [
      *   defer   after the response is sent, in the same process (Defer::after).
      *           No infrastructure; the event is lost if the process dies first.
      *   queue   through Queue::push - survives the request, needs a worker
-     *           (`php terminal queue work pusher`). Inline without redis.
+     *           (`php terminal queue work pusher`). After the response without a queue driver.
      *   inline  right now, and trigger() reports whether Pusher took it.
      */
     'dispatch'   => 'defer',

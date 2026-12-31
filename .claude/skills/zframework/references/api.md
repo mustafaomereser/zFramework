@@ -355,12 +355,20 @@ driven by one crontab line.
 
 ### Queue / Defer
 ```php
-Queue::push(array|string $job, array $payload = [], string $queue = 'default'): bool
-Queue::pop(string $queue = 'default', int $timeout = 5): ?array
-Queue::size(string $queue = 'default'): int
-Queue::run(array $entry)                Queue::retry(array $entry, int $maxAttempts = 3)
-// worker: php terminal queue work {queue}
-// shipped jobs: zFramework\Core\Jobs\SendMail, SendPushNotifications
+Queue::push(array|string $job, array $payload = [], string $queue = 'default', int $delay = 0, ?string $key = null): bool   // false = key taken
+Queue::available(): bool                Queue::size(string $queue = 'default'): int
+Queue::pop(string $queue = 'default', int $timeout = 5): ?array   // reserved, not removed: 0 waits forever, -1 not at all
+Queue::done(array $entry)               Queue::retry(array $entry, ?int $maxAttempts = null, ?\Throwable $error = null): bool
+Queue::failed(): array                  Queue::retryFailed(?string $id = null): int    Queue::forget(?string $id = null): int
+Queue::run(array $entry)
+// job class may declare: public $tries (3), public $backoff ([10, 60, 300]), public $timeout (900), public $remember (86400)
+// framework.queue.driver: redis (default) | database (`queue table` + `db migrate` first) | sync
+// no driver: runs after the response in a request, right away on the CLI
+// a job can start twice (its worker died). For charging/shipping jobs:
+Queue::key(): ?string                   // same on every attempt - send it as the idempotency key
+Queue::once(string $step, \Closure $work): mixed   // a finished step returns its remembered result on the next attempt
+//   public function interrupted(array $payload)      // on the job class: runs INSTEAD of handle() after a cut-short attempt
+// shipped jobs: zFramework\Core\Jobs\SendMail, SendPushNotifications, SendPusherEvent
 
 Defer::after(\Closure $job, string $label = '', bool $always = false)   // runs after the response is sent
     // dropped when the request ends in an uncaught exception or a 5xx, unless $always
@@ -615,7 +623,10 @@ php terminal schedule list             # what is registered, and when each next 
 php terminal update [--check] [--config] [--force] [--rollback]
 
 # Queue
-php terminal queue work {queue}        php terminal queue size {queue}
+php terminal queue work {queue} [--once] [--drain] [--tries=N] [--sleep=N] [--max-time=N] [--max-jobs=N] [--memory=MB]
+php terminal queue table               # migration of the database driver's table
+php terminal queue restart             # after a deploy: workers exit after their current job
+php terminal queue size {queue} | failed | retry {id|all} | forget {id|all}
 
 # Push
 php terminal push-notification keys {app} | test | send {app} --title= --body= --url= --user= --all

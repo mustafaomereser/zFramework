@@ -4,7 +4,6 @@ namespace zFramework\Core\Facades\PushNotification;
 
 use App\Models\PushNotificationSubscriptions;
 use zFramework\Core\Facades\Queue;
-use zFramework\Core\Facades\Redis;
 use zFramework\Core\Helpers\Date;
 
 /**
@@ -217,7 +216,7 @@ class PushNotification
 
         # Chunked rather than one job per subscriber (floods redis) or one job
         # for all of them (an hour of work no other worker can help with).
-        if (!(config('push-notification.queue') && Redis::available('queue'))) return self::merge($report, self::dispatch($app, $rows, $payload, $options));
+        if (!(config('push-notification.queue') && Queue::available())) return self::merge($report, self::dispatch($app, $rows, $payload, $options));
 
         foreach (array_chunk($ids, 50) as $chunk) {
             Queue::push([\zFramework\Core\Jobs\SendPushNotifications::class, 'handle'], [

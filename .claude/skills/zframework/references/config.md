@@ -88,6 +88,15 @@ commit it, never hand-write it.
     'l1_ttl'   => 5,         // seconds a value may be served from process memory before
                              // re-asking redis; higher is faster, servers may briefly disagree
 ],
+'queue' => [
+    'driver'  => 'redis',    // redis | database (`queue table` + `db migrate` first) | sync. redis without redis = sync
+    'db'      => null,       // connection key for the database driver; null = the first
+    'table'   => 'queue_jobs',
+    'tries'   => 3,          // this and the ones below: a job class overrides them with a public property of the name
+    'backoff' => [10, 60, 300],   // seconds before each retry, the last one repeats
+    'timeout' => 900,        // seconds a job may run (needs pcntl); a lost job returns a minute after it
+    'remember' => 86400,     // seconds a done job's `key:` is still refused
+],
 'profiling' => [
     'enabled'      => false,
     'rate'         => 1,        // 0.05 = one request in twenty
@@ -154,7 +163,7 @@ Each key needs a matching `resource/lang/{key}/` directory.
 
 ```php
 'default'      => 'app',           // application used when a send does not name one
-'queue'        => true,            // ignored without redis
+'queue'        => true,            // ignored without a queue driver
 'queue_name'   => 'push-notification',   // its own queue, so a broadcast does not block signup mail
 'ttl'          => 2419200,         // 28 days the push service holds it for an offline device; 0 = now or drop
 'urgency'      => 'normal',        // very-low | low | normal | high (all-high gets you throttled)

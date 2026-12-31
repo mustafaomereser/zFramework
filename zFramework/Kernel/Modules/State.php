@@ -47,6 +47,7 @@ class State
         'zFramework\Core\Facades\Config::$frameworkCache' => 'config/framework.php, read once; clearCache() resets it',
         'zFramework\Core\Facades\Mongo::$managers'      => 'one MongoDB Manager per connection per process; the extension pools and reconnects itself',
         'zFramework\Core\Facades\Cookie::$options'     => 'cookie defaults from config',
+        'zFramework\Core\Facades\Queue::$running'      => 'set while a job runs; run() puts it back',
         'zFramework\Core\Facades\Redis::$connections'  => 'the connections themselves, kept on purpose',
         'zFramework\Core\Facades\Redis::$config'       => 'config/redis.php',
         'zFramework\Core\Facades\Redis::$extension'    => 'whether ext-redis is loaded',

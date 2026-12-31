@@ -104,7 +104,7 @@ README.md       107 KB full reference; section numbers below
 | Mail (SMTP, queueable) | `Mail::` | §7 |
 | Work after the response is sent | `Defer::after()` | §7.1 |
 | Cache (per-session / APCu global / Redis) | `Cache::` `GlobalCache::` `Redis::` | §8 |
-| Queue + worker | `Queue::` + `php terminal queue work` | §8.2 |
+| Queue + worker (Redis or a database table) | `Queue::` + `php terminal queue work` | §8.2 |
 | Flash messages | `Alerts::` | §9 |
 | CSRF | automatic + `csrf()` | §10 |
 | Localisation | `_l()` / `Lang::` | §11 |
@@ -462,7 +462,7 @@ needed — and put it first in the list, since the response unwinds past whateve
 ```php
 // schedule/tasks.php, driven by: * * * * * php terminal schedule run
 Schedule::daily('03:00', fn() => ..., 'nightly-backup');
-Schedule::everyMinutes(5, fn() => ..., 'queue-drain');
+Schedule::everyMinutes(5, fn() => ..., 'stats');
 ```
 
 `php terminal schedule list` shows what is registered and when each next runs. A task still

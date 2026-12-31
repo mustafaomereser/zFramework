@@ -21,7 +21,7 @@
 | ✅ Validator | 🖥️ cPanel API — Domain, DNS, DB, Email, SSL |
 | 🗃️ Cache — session, APCu (L1) + Redis (L2) | 🔍 Query Analyzer — EXPLAIN + EXPLAIN ANALYZE |
 | 🎨 View / template engine (Blade-like directives) | 🔧 Terminal — Artisan-like CLI tool |
-| 📮 Queue — Redis-backed jobs + worker command | ⏭️ Defer — run work after the response is sent |
+| 📮 Queue — Redis or database jobs + worker command | ⏭️ Defer — run work after the response is sent |
 | 🔔 Push Notifications — web push, VAPID, per-app keys | 🤖 AI assistant skill — ships in `.claude/` |
 | 🚀 Page cache — HTTP headers + server-side store, tag invalidation | 🚦 Rate limiting — opt-in per route group |
 | ⏰ Scheduler — one crontab line, tasks in `schedule/` | 📝 Application log — daily files, levels, retention |
@@ -1861,14 +1861,15 @@ php terminal queue work
 
 Nothing else in your code changes. What does change is the return value —
 `true` now means *queued*, not *delivered*, so a failed delivery surfaces in
-the worker's output (and the error handler after `--tries` attempts) rather
+the worker's output (and, out of attempts, in `queue failed` and the error log) rather
 than as a `false` in the request.
 
-Requires Redis. Without it — shared hosting, local development — mails are
+Needs a [queue driver](#82-queue): Redis, or a database table where there is no
+Redis. Without one mails are
 sent inline exactly as before, so the same code runs in both places. To send
 inline while the queue is on, call `Mail::sendNow()` instead.
 
-If Redis is not an option, [`Defer`](#71-defer) at least gets the wait out of
+If neither is an option, [`Defer`](#71-defer) at least gets the wait out of
 the user's way:
 
 ```php
@@ -1885,6 +1886,7 @@ immediately; the work happens with the connection already closed.
 ```php
 Defer::after(fn() => Mail::to($user['email'])->send([...]), 'welcome-mail');
 Defer::after(fn() => (new Stats)->insert($row), 'stats');
+
 Defer::after(fn() => Log::info('hit'), 'log', always: true);
 
 Defer::pending();   // is anything queued?
@@ -1975,7 +1977,7 @@ Requires the `redis` (phpredis) extension. Enabling it changes four things:
 | `GlobalCache` | APCu, per server | APCu (L1) + Redis (L2) |
 | Sessions | files on local disk | shared, when `session.driver` is `redis` |
 | `Auth` | id + password hash in the cookie | opaque token, revocable server-side |
-| `Queue::push()` | runs the job inline | queued for a worker |
+| `Queue::push()` | the `database` driver, or after the response | queued for a worker |
 
 **Keep sessions and cache on separate instances.** A cache instance evicts keys
 when it fills; if sessions live there too, a full cache logs everyone out.
@@ -1987,7 +1989,7 @@ appendonly yes               appendonly no
 ```
 
 Redis being unreachable does not take a request down: `GlobalCache` falls back to
-APCu, `Queue::push()` runs the job inline, `Auth` keeps using cookie mode. The
+APCu, `Queue::push()` runs the job after the response, `Auth` keeps using cookie mode. The
 exception is sessions — those are handled by PHP itself, and a Redis outage there
 is an outage.
 
@@ -2013,33 +2015,119 @@ For work that must not be lost and must not be waited for. Unlike
 
 ```php
 Queue::push([SendWelcomeMail::class, 'handle'], ['user_id' => $user['id']]);
-Queue::size();          // jobs waiting
+Queue::push([RemindCart::class, 'handle'], ['cart' => 7], delay: 3600);   // not before an hour
+Queue::size();          // jobs waiting, delayed ones included
 ```
 
 ```php
 class SendWelcomeMail
 {
+    public int   $tries   = 5;            // these three are optional, and override
+    public array $backoff = [30, 300];    // framework.queue for this job: seconds
+    public int   $timeout = 60;           // before each retry, seconds it may run
+
     public function handle(array $payload) { /* ... */ }
 }
 ```
+
+**Where jobs are kept** is `queue.driver` in `config/framework.php`:
+
+| | |
+|---|---|
+| `redis` (default) | needs `redis.enabled` |
+| `database` | a table on MySQL, MariaDB or PostgreSQL - for a host with no Redis |
+| `sync` | nowhere |
+
+With `sync`, or `redis` and no Redis, the job runs in the process that pushed it: after the
+response in a request, right away on the command line. No retry; an error goes to the error log.
+
+The database driver needs its table once:
+
+```bash
+php terminal queue table           # writes database/migrations/QueueJobs.php
+php terminal db migrate
+```
+
+A push made inside a transaction on that connection commits, or rolls back, with it. Redis knows
+nothing of the transaction: a worker may start on a row you have not committed yet.
+
+**The worker:**
 
 ```bash
 php terminal queue work            # process until stopped
 php terminal queue work emails     # a named queue
 php terminal queue work --once     # one job, then exit
-php terminal queue work --tries=5  # attempts before a job is dropped
+php terminal queue work --drain    # until no job is left, then exit
+php terminal queue work --tries=5  # for jobs that do not declare $tries
+php terminal queue work --max-time=3600 --max-jobs=1000 --memory=128   # exit at any of these
+php terminal queue restart         # after a deploy: workers exit after their current job
 php terminal queue size
+
+php terminal queue failed          # out of attempts, with the last error
+php terminal queue retry 42        # put back one, or `all`
+php terminal queue forget 42       # delete one, or `all`
 ```
 
-Run workers under `supervisor` (or systemd) so they come back after a crash or a
-deploy.
+Run workers under `supervisor` (or systemd) so they come back after a crash, a limit or a
+restart. A worker holds the code it started with, so every deploy ends with `queue restart`.
 
-Jobs are a class and a method, never a closure — closures cannot be serialised, so
-a queue that accepted them would only appear to work. The payload must survive
-`serialize()`.
+On shared hosting, where nothing keeps a process alive, one crontab line does it. Two of them
+overlapping is fine, a job goes to one worker:
 
-**Without Redis, `push()` runs the job immediately.** The same code works in
-development and on shared hosting; it simply does not get the benefit.
+```
+* * * * * cd /path/to/app && php terminal queue work --drain --max-time=300 >> /dev/null 2>&1
+```
+
+**A job can start twice.** It is removed after it ran, not when it is taken, so one whose worker was
+killed is not lost: it comes back a minute after its `timeout` has passed, with that attempt
+counted. It may have done its work already, so what charges a card or ships an order is written
+for that:
+
+```php
+Queue::push([ChargeOrder::class, 'handle'], ['order' => 7], key: 'charge-7');   // false when the key is taken
+
+class ChargeOrder
+{
+    public int $tries = 1;
+
+    public function handle(array $payload)
+    {
+        # The key is the same on every attempt; a payment service that takes an
+        # idempotency key does not charge twice for it.
+        $charge = Queue::once('charge', fn() => $this->bank->charge($payload['order'], Queue::key()));
+        Queue::once('mail', fn() => Mail::to(...)->send([...]));
+    }
+
+    # Runs instead of handle() when an attempt was cut short.
+    public function interrupted(array $payload)
+    {
+        if (!$this->bank->find(Queue::key())) $this->handle($payload);
+    }
+}
+```
+
+- **`key:`** takes a job once. While the first one waits, runs or sits in `queue failed`, and for
+  `queue.remember` seconds (a day) after it is done, a second push with the key does nothing and
+  returns `false`.
+- **`Queue::key()`** inside a job: the key it was pushed with, or one of its own.
+- **`Queue::once($step, $work)`** remembers what a finished step returned; the next attempt gets
+  that instead of doing it again. A worker killed between the step ending and the result being
+  written leaves it to run again, which is what the key is for. On the database driver, work on
+  the queue's own connection can close that gap: inside a transaction, `once()` commits with it.
+- **`interrupted()`** is optional. It runs when the previous attempt never finished (a killed
+  worker, a fatal error, `exit()`, the timeout), not when `handle()` threw. It gets one attempt
+  more than `tries`, and returning from it finishes the job.
+
+Without a driver there is no second attempt, and `key:` is not checked.
+
+Between jobs the worker clears what a request would leave behind (user, language, mail
+recipients). A job that ends with a transaction still open is rolled back and counts as failed.
+
+`timeout` is enforced where the `pcntl` extension is loaded (Linux). It interrupts PHP, not a
+call that is stuck inside an extension: give curl and SMTP their own timeouts.
+
+Jobs are a class and a method, never a closure: closures cannot be serialised. The payload must
+survive `serialize()`.
 
 ---
 
@@ -2358,7 +2446,7 @@ there is loaded, so split them by subject or by module the way `route/` is split
 use zFramework\Core\Facades\Schedule;
 
 Schedule::everyMinute(fn() => ..., 'heartbeat');
-Schedule::everyMinutes(5, fn() => ..., 'queue-drain');
+Schedule::everyMinutes(5, fn() => ..., 'stats');
 Schedule::hourly(15, fn() => ..., 'sync');            // every hour at :15
 Schedule::daily('03:00', fn() => ..., 'backup');
 Schedule::weekly(1, '09:00', fn() => ..., 'report');  // Mondays; 0 = Sunday
@@ -3888,7 +3976,7 @@ PushNotification.subscribe({ app: 'admin', topics: ['errors'] });
 
 A push is one HTTPS request per subscriber, 100–400 ms each — a broadcast to
 50.000 devices is not something a visitor waits for. With `push-notification.queue` on and
-Redis available, `send()` hands the work over in chunks and returns:
+a [queue driver](#82-queue) there, `send()` hands the work over in chunks and returns:
 
 ```bash
 php terminal queue work push-notification

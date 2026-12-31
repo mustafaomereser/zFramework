@@ -11,7 +11,7 @@ namespace zFramework\Core\Facades;
  * read, instead of a crontab nobody remembers editing:
  *
  *   Schedule::daily('03:00', fn() => Backup::run(), 'nightly-backup');
- *   Schedule::everyMinutes(5, fn() => Queue::drain(), 'queue-drain');
+ *   Schedule::everyMinutes(5, fn() => (new Stats)->rollUp(), 'stats');
  *   Schedule::cron('0 9 * * 1', fn() => Mail::send(...), 'monday-report');
  *
  * Nothing here is reachable from a web request - schedule/ is only included

@@ -389,13 +389,20 @@ Mail::to('user@example.com')->cc('manager@example.com')->send([
 ```
 
 With `'queue' => true` in `config/mail.php`, `send()` enqueues and returns `true` meaning
-**"queued"**, not "delivered"; `php terminal queue work` does the delivery (needs Redis). Use
+**"queued"**, not "delivered"; `php terminal queue work` does the delivery (needs `queue.driver` `database`, or Redis). Use
 `Mail::sendNow()` to bypass it.
 
 For heavy work inside a request, push it past the response:
 ```php
 Defer::after(function () use ($id) { /* heavy work */ }, 'post-indexing');
 ```
+It is dropped when the request ends in an error; what must not be lost goes to `Queue::push()`.
+On a host without Redis: `queue.driver` `database`, `php terminal queue table`, `db migrate`, and
+the crontab line `php terminal queue work --drain --max-time=300`.
+
+A job that charges or ships: push it with `key:`, send `Queue::key()` to the service, wrap each
+side effect in `Queue::once()`, and give the class an `interrupted()` that asks the service what
+happened instead of doing it again (README §8.2).
 
 ---
 

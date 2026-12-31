@@ -186,7 +186,7 @@ class Mail
      * the recipients and payload go to the queue instead and a worker sends it -
      * the request returns immediately.
      *
-     * Falls back to sending inline whenever the queue cannot take it (no Redis),
+     * Falls back to sending inline whenever the queue cannot take it (no driver),
      * so behaviour is correct either way.
      *
      * @param array $data
@@ -199,7 +199,7 @@ class Mail
         if (!self::$sending) throw new \Exception(_l('errors.mail.sending-is-false'));
         if (!count(self::$toMail)) throw new \Exception(_l('errors.mail.must-set-a-mail'));
 
-        if (Config::get('mail.queue') && Redis::available('queue')) {
+        if (Config::get('mail.queue') && Queue::available()) {
             $queued = Queue::push([\zFramework\Core\Jobs\SendMail::class, 'handle'], [
                 'to'   => self::$toMail,
                 'cc'   => self::$cc,
