@@ -2765,6 +2765,29 @@ unchanged, and `--rollback` put 3.1.2 back.
 report flagged. If something is wrong, `php terminal update --rollback` puts the previous core
 back.
 
+### Upgrading to 3.6.0
+
+What behaves differently in a project that changes nothing:
+
+- **`db migrate` asks before it drops a column** (§2.5). It used to drop what the migration no longer had, data
+  included. Where nobody can answer, as in a deploy script, the column stays; `--no-ask` is the old behaviour.
+- **A queued job is removed after it ran**, not when it is taken (§8.2), so one whose worker was killed runs again. A
+  job that charges or ships has to be ready for that: `key:`, `Queue::once()`, `interrupted()`. Out of attempts it
+  is kept in `queue failed`; retries wait 10, 60 and 300 seconds. End every deploy with `php terminal queue restart`.
+- **Without a queue driver `push()` runs the job after the response**, not before it. Its errors go to the error log.
+- **`Defer::after()` jobs are dropped when the request ends in an error** (§7.1), unless `always: true`.
+- **Log lines end in `request=<id>`** (§8.3). Something that parses them has to expect it.
+
+Yours to do:
+
+- `App/Middlewares/Language.php`: pass `false` as the second argument of `Lang::locale()`, and the language cookie is
+  no longer sent with every page (§11). `update` never writes to `App/`.
+- `config/framework.php`: the `queue` block (`update --config` adds it), for `'driver' => 'database'` on a host without
+  Redis. Without the block it is Redis, as before.
+
+New: `chunk()` for tables of any size (§2), `->replica()` and `read` for read replicas (§2.10), `cURL::fake()`,
+`Mail::fake()` and `Queue::fake()` in tests (§14.4), the request id (§8.3), `inspect ready --url=` (§14.5).
+
 ### Upgrading to 3.5.0
 
 - **Error pages under RoadRunner are no longer empty.** The report was written into a buffer RoadRunner's package keeps for

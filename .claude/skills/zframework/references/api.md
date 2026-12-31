@@ -410,7 +410,7 @@ Date::now('d.m.Y H:i')            Date::format(string|int|null $date, 'd.m.Y')  
 Date::timestamp('-0 days')        Date::timeago($date)      Date::timediff($t1, $t2)
 Date::setLocale(string $set)      Date::locale()
 
-Lang::locale(?string $lang = null, bool $syncCookie = true)
+Lang::locale(?string $lang = null, bool $syncCookie = true)   // true writes the cookie: only when the visitor picked it
 Lang::currentLocale(): string     Lang::list(): array
 Lang::get(string $name, array $data = [])        // = _l()
     // resource/lang/<locale>/<file>.php first (the app edits these); a key missing there falls back to
