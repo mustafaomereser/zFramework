@@ -217,6 +217,9 @@ class DB
                 # errorHandler() prints the page and returns it, so die() must
                 # not be given the return value - that printed it twice.
                 errorHandler($err);
+
+                # A worker goes on to the next request, and what was printed is the answer to this one.
+                if (defined('ZF_WORKER')) throw new \zFramework\Core\ResponseSignal;
                 die;
             }
 

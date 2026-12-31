@@ -75,6 +75,12 @@ Route::pre('/zf-test')->noCSRF()->group(function () {
         'abort'       => function () { date_default_timezone_set('Asia/Tokyo'); globals('zf_test', 'ali'); abort(403); },
     ];
     Route::get('/leave/{what}', function ($what) use ($leave) { $leave[$what](); return 'ok'; });
+    Route::get('/pid', fn() => (string) getmypid());
+    Route::get('/no-database', function () {
+        $GLOBALS['databases']['connections']['zf_test_down'] = ['mysql:host=127.0.0.1;port=1;dbname=x', 'x', '', 'options' => []];
+        new DB('zf_test_down');
+        return 'not reached';
+    });
     Route::get('/leaves', fn() => Response::json(array_keys($leave)));
 });
 ROUTES);
@@ -125,6 +131,18 @@ test('nothing a visitor changes is there for the next one', function () use ($po
         if (isset($kept['ini'])) $kept['ini'] = array_diff_assoc($after['ini'], $before['ini']);
         same([count($before), []], [count($after), $kept], "after `$one`");
     }
+});
+
+test('without its database a page is a 503, and the worker lives on', function () use ($port) {
+    $ask = fn(string $path) => (string) @file_get_contents("http://127.0.0.1:$port/zf-test/$path", false, stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => 10]]));
+    $pid = $ask('pid');
+    $ch  = curl_init("http://127.0.0.1:$port/zf-test/no-database");
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_TIMEOUT => 10]);
+    $answer = (string) curl_exec($ch);
+    same(503, curl_getinfo($ch, CURLINFO_RESPONSE_CODE));
+    contains('Retry-After: 5', $answer);
+    falsy(str_ends_with($answer, 'not reached'));
+    same($pid, $ask('pid'), 'the same worker');
 });
 
 test('an upload arrives, and a line break does not get into a header', function () use ($port) {

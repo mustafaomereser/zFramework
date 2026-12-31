@@ -2,7 +2,8 @@
     "app": "zFramework/Kernel/app-server.php",
     "listen": "127.0.0.1:8080",
     "workers": 4,
-    "max-requests": 1000,
+    "max-workers": 32,
+    "max-requests": 10000,
     "max-body": "16M",
     "pid-file": "zFramework/storage/app-server.pid",
     "php": {

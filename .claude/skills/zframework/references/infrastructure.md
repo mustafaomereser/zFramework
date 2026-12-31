@@ -617,7 +617,7 @@ a request to PHP and back: FPM answered about twice as many on the same cores (R
 `sockets`; never on shared hosting.
 
 ```bash
-composer require mustafaomereser/php-application-server
+composer require mustafaomereser/php-application-server:^1.1   # `max-workers` in server.json needs 1.1
 php terminal run server [serve|reload|stop]   # settings: server.json; reload after every deploy
 ```
 

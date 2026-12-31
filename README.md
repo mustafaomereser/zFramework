@@ -4078,7 +4078,7 @@ stays a 50 ms page. It needs a Linux server of your own with `pcntl`, `posix` an
 stay with FPM and `php terminal build` (§14.6), which has no part in this: workers read the files themselves.
 
 ```bash
-composer require mustafaomereser/php-application-server
+composer require mustafaomereser/php-application-server:^1.1
 php terminal run server           # serve, in the foreground
 php terminal run server reload    # after a deploy: new workers, no request lost
 php terminal run server stop
@@ -4091,7 +4091,8 @@ Settings are in `server.json` in the project root:
     "app": "zFramework/Kernel/app-server.php",
     "listen": "127.0.0.1:8080",
     "workers": 4,
-    "max-requests": 1000,
+    "max-workers": 32,
+    "max-requests": 10000,
     "max-body": "16M",
     "pid-file": "zFramework/storage/app-server.pid",
     "php": {
@@ -4105,7 +4106,9 @@ Settings are in `server.json` in the project root:
 ```
 
 `workers` is how many requests run at the same time: 1-2 per core for pages that compute, more for pages that wait
-for a database (16 did best on 4 cores). Every worker keeps a database connection. `listen` takes `unix:/path` too,
+for a database (16 did best on 4 cores). Every worker keeps a database connection. While all of them wait, for a
+slow query or another service, more are started, up to `max-workers`; keep that below the database's
+`max_connections`. The server knows it from version 1.1, an older one refuses to start with it. `listen` takes `unix:/path` too,
 which is about 40 % faster than TCP. The other options are in the server's README.
 
 **Everything under "What changes for your code" above applies**: statics, `die()`, `header()`, routes at boot. While
