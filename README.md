@@ -1885,9 +1885,14 @@ immediately; the work happens with the connection already closed.
 ```php
 Defer::after(fn() => Mail::to($user['email'])->send([...]), 'welcome-mail');
 Defer::after(fn() => (new Stats)->insert($row), 'stats');
+Defer::after(fn() => Log::info('hit'), 'log', always: true);
 
 Defer::pending();   // is anything queued?
 ```
+
+**A request that ends in an error drops its jobs**: an uncaught exception, or a 5xx status. The
+order that blew up does not mail its confirmation. `always: true` runs a job however the request
+ended. `abort(404)`, `redirect()` and the like are not errors.
 
 Jobs run in registration order once the route is done. Each is isolated: one
 throwing does not stop the others, it is passed to the error handler. Anything

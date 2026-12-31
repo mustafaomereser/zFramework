@@ -264,3 +264,15 @@ test('Crypter writes the bytes it always wrote', function () {
     }
     same('Şifre|1|ğ', $Crypter::decode($Crypter::encode('Şifre|1|ğ')));
 });
+
+test('a request that failed drops what it deferred, except always', function () {
+    $ran = [];
+    foreach ([false, true] as $failed) {
+        \zFramework\Core\Facades\Defer::flushRequestState();
+        \zFramework\Core\Facades\Defer::after(function () use (&$ran, $failed) { $ran[] = $failed ? 'failed' : 'fine'; });
+        \zFramework\Core\Facades\Defer::after(function () use (&$ran) { $ran[] = 'always'; }, always: true);
+        \zFramework\Core\Facades\Defer::flush($failed);
+    }
+    \zFramework\Core\Facades\Defer::flushRequestState();
+    same(['fine', 'always', 'always'], $ran);
+});

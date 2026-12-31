@@ -541,6 +541,8 @@ class Run
         $pageCache = (bool) (\zFramework\Core\Facades\Config::framework('response.page-cache') ?? true);
         if ($pageCache && is_dir("$storage_path/pages") && \zFramework\Core\Facades\Page::serve()) return;
 
+        $failed = false;
+
         try {
             # autoload.php executes the global middlewares rather than declaring
             # them, so under a booted-once server they would run exactly once - the
@@ -570,6 +572,8 @@ class Run
             # long-running worker alive to serve the next request.
             self::sendSignal($signal);
         } catch (\Throwable $errorHandle) {
+            $failed = true;
+
             # With debug off the handler ends in abort(500), a ResponseSignal thrown
             # from inside this catch. Under FPM the global exception handler sent
             # it; under a worker it escaped handle() and RoadRunner answered with
@@ -611,6 +615,6 @@ class Run
         if ($pageCache && $ttl)
             \zFramework\Core\Facades\Page::store((string) ob_get_contents(), $ttl);
 
-        if (class_exists(\zFramework\Core\Facades\Defer::class, false)) \zFramework\Core\Facades\Defer::flush();
+        if (class_exists(\zFramework\Core\Facades\Defer::class, false)) \zFramework\Core\Facades\Defer::flush($failed || \zFramework\Core\Facades\Response::status() >= 500);
     }
 }

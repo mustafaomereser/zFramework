@@ -12,6 +12,10 @@ namespace zFramework\Core\Facades;
  *
  *   Defer::after(fn() => Mail::send($user), 'welcome-mail');
  *
+ * A request that ends in an error drops what it deferred: the order that blew up
+ * must not mail its confirmation. Pass `always: true` for work that has to run
+ * however the page ended.
+ *
  * What this is NOT: a queue. The worker stays busy until the jobs finish, so
  * the server's capacity is unchanged - the wait is hidden from the user, not
  * removed. And nothing is persisted: if the process dies after responding
@@ -25,7 +29,7 @@ namespace zFramework\Core\Facades;
 class Defer
 {
     /**
-     * Queued jobs as [closure, label] pairs.
+     * Queued jobs as [closure, label, always].
      */
     private static array $jobs = [];
 
@@ -40,7 +44,9 @@ class Defer
     private const SLOW_JOB_MS = 1000;
 
     /**
-     * Time budget for everything queued, in seconds.
+     * Time budget for everything queued, in seconds. PHP counts its own running
+     * time on Linux, not time spent waiting on a socket: a service that never
+     * answers is stopped by the timeout of the call, not by this.
      */
     private const TIME_LIMIT = 20;
 
@@ -48,10 +54,11 @@ class Defer
      * Queue a job to run after the response is sent.
      *
      * @param \Closure $job
-     * @param string   $label Shown in slow/failed job logs.
+     * @param string   $label  Shown in slow/failed job logs.
+     * @param bool     $always Run it even when the request ends in an error.
      * @return void
      */
-    public static function after(\Closure $job, string $label = ''): void
+    public static function after(\Closure $job, string $label = '', bool $always = false): void
     {
         # Registered from within a deferred job, or after flush already ran:
         # run it now rather than dropping it on the floor.
@@ -60,7 +67,7 @@ class Defer
             return;
         }
 
-        self::$jobs[] = [$job, $label];
+        self::$jobs[] = [$job, $label, $always];
     }
 
     /**
@@ -96,12 +103,15 @@ class Defer
      * Called once from Run::begin() after the route has finished. Safe to call
      * with nothing queued.
      *
+     * @param bool $failed The request ended in an error: only `always` jobs run.
      * @return void
      */
-    public static function flush(): void
+    public static function flush(bool $failed = false): void
     {
         if (self::$closed) return;
         self::$closed = true;
+
+        if ($failed) self::$jobs = array_filter(self::$jobs, fn($job) => $job[2]);
 
         if (!count(self::$jobs)) return;
 
@@ -114,7 +124,10 @@ class Defer
         # index.php disables the collector for request speed; background work can
         # run long enough to need it.
         gc_enable();
-        set_time_limit(self::TIME_LIMIT);
+
+        # Not on the CLI: the limit would outlive the jobs and end a worker after
+        # that much work, whoever's it was.
+        if (PHP_SAPI !== 'cli') set_time_limit(self::TIME_LIMIT);
 
         foreach (self::$jobs as [$job, $label]) {
             $started = microtime(true);
