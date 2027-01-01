@@ -1,4 +1,4 @@
-# zFramework v3.6.1
+# zFramework v3.6.2
 
 **Easiest, fastest PHP framework. (Simple)**
 
@@ -7,7 +7,7 @@ certificates. Two Composer dependencies, and it runs on shared hosting as well a
 [Benchmark, 1 January 2027](docs/benchmark.md)
 
 ![PHP](https://img.shields.io/badge/PHP-%3E%3D8.2-blue)
-![Version](https://img.shields.io/badge/version-3.6.1-green)
+![Version](https://img.shields.io/badge/version-3.6.2-green)
 ![License](https://img.shields.io/badge/license-MIT-orange)
 
 ---
