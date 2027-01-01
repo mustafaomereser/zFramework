@@ -12,7 +12,7 @@
             <span class="mono faint">GET</span>
             <input type="text" id="url" value="<?= e($url) ?>" spellcheck="false" autocomplete="off" list="known">
             <datalist id="known"><?php foreach ($medians as $known => $ms) : ?><option value="<?= e($known) ?>"><?= $ms ?> ms</option><?php endforeach ?></datalist>
-            <select id="times" aria-label="How many times"><option value="1">once</option><option value="5" selected>5 times</option><option value="20">20 times</option></select>
+            <select id="times" aria-label="How many times"><option value="1" selected>once</option><option value="5">5 times</option><option value="20">20 times</option></select>
             <button type="submit" class="main">Run</button>
         </div>
         <p class="muted" id="said">It runs as you, signed in as you are. Only GET, so nothing is submitted twice.</p>
