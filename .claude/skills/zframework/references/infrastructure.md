@@ -600,7 +600,8 @@ that do not profile. Do not remove that guard.
 
 `ZF_WORKER` is defined by `zFramework/Kernel/worker.php` (the application php-application-server runs) and by
 `php terminal queue work`: the constant means "this process outlives one unit of work", not
-"this is the HTTP worker". RoadRunner is not supported since 3.7.0; do not suggest it.
+"this is the HTTP worker". RoadRunner's worker does not ship since 3.6.1; whoever
+wants it writes one around `Run::boot()`, `Run::handle()` and `Run::resetState()`. Do not suggest it.
 
 **For speed on an own Linux server: php-application-server** (README §20.1), PHP workers that nginx talks to directly:
 56,300 empty pages/s against 14,900 under FPM, 16,400 against 7,100 with 20 rows from MySQL. Needs `pcntl`, `posix`,

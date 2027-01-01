@@ -1,4 +1,4 @@
-# zFramework v3.7.0
+# zFramework v3.6.1
 
 **Easiest, fastest PHP framework. (Simple)**
 
@@ -7,7 +7,7 @@ certificates. Two Composer dependencies, and it runs on shared hosting as well a
 [Benchmark, 1 January 2027](docs/benchmark.md)
 
 ![PHP](https://img.shields.io/badge/PHP-%3E%3D8.2-blue)
-![Version](https://img.shields.io/badge/version-3.7.0-green)
+![Version](https://img.shields.io/badge/version-3.6.1-green)
 ![License](https://img.shields.io/badge/license-MIT-orange)
 
 ---
@@ -2821,11 +2821,12 @@ unchanged, and `--rollback` put 3.1.2 back.
 report flagged. If something is wrong, `php terminal update --rollback` puts the previous core
 back.
 
-### Upgrading to 3.7.0
+### Upgrading to 3.6.1
 
-- **RoadRunner support is removed**: `php terminal run roadrunner`, `.rr.yaml`, its worker and `File::fromPsr()`. It was
-  no faster than FPM; php-application-server (§20.1) does the same job 2-5 times faster. If you run
-  RoadRunner, stay on 3.6 or move to it.
+- **RoadRunner no longer comes with the framework**: `php terminal run roadrunner`, `.rr.yaml`, its worker and
+  `File::fromPsr()` are gone. You can still run it with a worker of your own around `Run::boot()`, `Run::handle()` and
+  `Run::resetState()`; `update` replaces the old `zFramework/Kernel/worker.php`, so copy it elsewhere first. It was no faster
+  than FPM; php-application-server (§20.1) does the same job 2-5 times faster.
 - **`zFramework/Kernel/app-server.php` is now `zFramework/Kernel/worker.php`.** `update` does not write to `server.json`: change its
   `app` line to `"zFramework/Kernel/worker.php"` and restart the server, or it does not start.
 - **On Linux `make migration` and `make seeder` write to `database/migrations` and `database/seeders`.** They wrote to
