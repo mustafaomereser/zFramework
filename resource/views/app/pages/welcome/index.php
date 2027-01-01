@@ -13,8 +13,8 @@
 
     <div class="zf-orbit" aria-hidden="true">
         <div class="scene">
-            <div class="z"><?php for ($layer = 0; $layer < 11; $layer++) : ?><i style="--i: <?= $layer ?>"></i><?php endfor ?></div>
-            <div class="ring"><?php foreach (mb_str_split('FRAMEWORK•FRAMEWORK•') as $i => $letter) : ?><span style="--i: <?= $i ?>"><?= $letter ?></span><?php endforeach ?></div>
+            <div class="up"><div class="z"><?php for ($layer = 0; $layer < 11; $layer++) : ?><svg viewBox="0 0 90 100" style="--i: <?= $layer ?>"><path d="M4 0H90V21L36 79H88V100H0V79L54 21H4Z" /></svg><?php endfor ?></div></div>
+            <div class="ring"><?php foreach (mb_str_split(str_repeat('FRAMEWORK•', 3)) as $i => $letter) : ?><span style="--i: <?= $i ?>"><?= $letter ?></span><?php endforeach ?></div>
         </div>
     </div>
 </section>

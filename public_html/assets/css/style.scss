@@ -11,7 +11,6 @@
     --zf-text: #18181b;
     --zf-muted: #5b5b66;
     --zf-accent: #47700a;
-    --zf-depth: #5d7d0c;
     --zf-ok: #15803d;
     --zf-warn: #a16207;
     --zf-bad: #dc2626;
@@ -26,7 +25,6 @@
     --zf-text: #edeef0;
     --zf-muted: #a5a9b1;
     --zf-accent: #c6f135;
-    --zf-depth: #6f8f12;
     --zf-ok: #3dd68c;
     --zf-warn: #f5c542;
     --zf-bad: #ff7b80;
@@ -94,26 +92,28 @@ pre code { background: none; padding: 0; overflow-wrap: normal; }
 
 /* The welcome page: a Z with the rest of the name going round it */
 .zf-hero { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 24px; min-height: 430px; margin-top: -20px; }
-.zf-hero h1 { font-size: clamp(38px, 5.2vw, 62px); line-height: 1.02; letter-spacing: -.045em; font-weight: 700; margin: 0 0 18px; text-wrap: balance; }
+.zf-hero h1 { font-size: clamp(38px, 5.2vw, 62px); line-height: 1.02; letter-spacing: -.04em; font-weight: 600; margin: 0 0 18px; text-wrap: balance; }
 .zf-hero p { font-size: 18px; color: var(--zf-muted); max-width: 42ch; margin: 0 0 26px; }
 .zf-hero .links { display: flex; flex-wrap: wrap; gap: 10px; }
 .zf-hero .btn { --bs-btn-padding-y: 10px; --bs-btn-padding-x: 18px; --bs-btn-font-size: 15px; --bs-btn-border-radius: 11px; }
 .btn-brand { --bs-btn-bg: var(--zf-brand); --bs-btn-color: #15170c; --bs-btn-border-color: var(--zf-brand); --bs-btn-hover-bg: #b4dd28; --bs-btn-hover-color: #15170c; --bs-btn-hover-border-color: #b4dd28; --bs-btn-active-bg: #a5cc20; --bs-btn-active-color: #15170c; --bs-btn-active-border-color: #a5cc20; --bs-btn-font-weight: 600; }
 
-.zf-orbit { position: relative; height: 430px; font-size: 44px; perspective: 1000px; display: grid; place-items: center; user-select: none; }
-.zf-orbit::before { content: ""; position: absolute; inset: 0; background: radial-gradient(var(--zf-line-2) 1px, transparent 1.5px) center / 22px 22px; mask-image: radial-gradient(closest-side, #000 20%, transparent); -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent); opacity: .7; }
-.zf-orbit .scene, .zf-orbit .ring, .zf-orbit .z { position: absolute; top: 50%; left: 50%; width: 0; height: 0; transform-style: preserve-3d; }
-.zf-orbit .scene { transform: rotateX(calc(-16deg + var(--y, 0) * 1deg)) rotateY(calc(var(--x, 0) * 1deg)) rotateZ(-7deg); transition: transform .4s ease-out; }
-.zf-orbit .ring { top: 0; left: 0; animation: zf-ring 22s linear infinite; }
-.zf-orbit .ring span { position: absolute; width: 1.2em; height: 1.2em; margin: -.6em 0 0 -.6em; line-height: 1.2em; text-align: center; font-weight: 800; color: var(--zf-text); -webkit-text-stroke: .2em var(--zf-bg); paint-order: stroke fill; transform: rotateY(calc(var(--i) * 18deg)) translateZ(4.35em); animation: zf-far 22s ease-in-out calc(var(--i) * 1.1s - 22s) infinite; }
-.zf-orbit .z { top: 0; left: 0; animation: zf-sway 9s ease-in-out infinite alternate; }
-.zf-orbit .z i { position: absolute; width: 4.3em; height: 4.9em; margin: -2.45em 0 0 -2.15em; background: var(--zf-depth); transform: translateZ(calc(var(--i) * -3px + 15px)); clip-path: polygon(4% 0, 100% 0, 100% 22%, 40% 78%, 96% 78%, 96% 100%, 0 100%, 0 78%, 60% 22%, 4% 22%); }
-.zf-orbit .z i:first-child { background: var(--zf-brand); }
+.zf-orbit { position: relative; height: 430px; font-size: 46px; perspective: 1400px; display: grid; place-items: center; user-select: none; }
+.zf-orbit::before { content: ""; position: absolute; inset: 0; background: radial-gradient(closest-side, color-mix(in srgb, var(--zf-brand) 13%, transparent), transparent); }
+.zf-orbit .scene, .zf-orbit .ring, .zf-orbit .z, .zf-orbit .up { position: absolute; top: 0; left: 0; width: 0; height: 0; transform-style: preserve-3d; }
+.zf-orbit .scene { top: 50%; left: 50%; transform: rotateZ(-9deg) rotateX(calc(-25deg + var(--y, 0) * 1deg)) rotateY(calc(var(--x, 0) * 1deg)); transition: transform .5s ease-out; }
+/* The ring lies, the Z stands: the letters pass under its foot and behind its head. */
+.zf-orbit .up { transform: rotateX(25deg) rotateZ(9deg); }
+.zf-orbit .ring { animation: zf-ring 48s linear infinite; }
+.zf-orbit .ring span { position: absolute; width: 1em; height: 1em; margin: -.5em 0 0 -.5em; line-height: 1em; text-align: center; font-size: .6em; font-weight: 600; color: var(--zf-text); transform: rotateY(calc(var(--i) * 12deg)) translateZ(8.3em); animation: zf-far 48s ease-in-out calc(var(--i) * 1.6s - 48s) infinite; }
+.zf-orbit .z { animation: zf-sway 12s ease-in-out infinite alternate; }
+.zf-orbit .z svg { position: absolute; width: 3.5em; height: 3.9em; margin: -1.95em 0 0 -1.75em; overflow: visible; fill: none; stroke: var(--zf-accent); stroke-width: .7; opacity: calc(.62 - var(--i) * .055); transform: translateZ(calc(var(--i) * -9px + 24px)); }
+.zf-orbit .z svg:first-child { fill: var(--zf-brand); stroke: none; opacity: 1; }
 @keyframes zf-ring { to { transform: rotateY(-360deg); } }
 /* In step with the ring: a letter is in front when its own turn starts. */
-@keyframes zf-far { 50% { opacity: .28; } }
-@keyframes zf-sway { from { transform: rotateY(-20deg); } to { transform: rotateY(20deg); } }
-@media (prefers-reduced-motion: reduce) { .zf-orbit .ring, .zf-orbit .ring span, .zf-orbit .z { animation: none; } .zf-orbit .z { transform: rotateY(-14deg); } }
+@keyframes zf-far { 50% { opacity: .2; } }
+@keyframes zf-sway { from { transform: rotateY(-32deg); } to { transform: rotateY(32deg); } }
+@media (prefers-reduced-motion: reduce) { .zf-orbit .ring, .zf-orbit .ring span, .zf-orbit .z { animation: none; } .zf-orbit .z { transform: rotateY(-26deg); } }
 
 .zf-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px 32px; margin: 18px 0 34px; padding-top: 22px; border-top: 1px solid var(--zf-line); }
 .zf-checks .name { font-weight: 600; font-size: 15px; }
@@ -207,5 +207,5 @@ a.zf-card .zf-go { color: var(--zf-accent); font-size: 14px; font-weight: 500; }
     .zf-hero { grid-template-columns: 1fr; gap: 0; margin-top: 0; }
     .zf-hero .zf-orbit { order: -1; }
     .zf-checks { grid-template-columns: 1fr 1fr; gap: 20px; }
-    .zf-orbit { height: 300px; font-size: 26px; margin: -10px -20px 8px; overflow: hidden; }
+    .zf-orbit { height: 290px; font-size: 32px; margin: -10px -20px 8px; overflow: hidden; }
 }
