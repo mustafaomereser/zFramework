@@ -83,7 +83,11 @@ class Make
     {
         extract(self::parseName());
 
-        $_to = base_path(str_replace('\\', '/', "$to/$namespace"));
+        # `db migrate` and `db seed` read these by their lowercase names. Where the
+        # filesystem tells them apart, a file in Database/Migrations/ never ran.
+        $folder = preg_replace_callback('~^Database(?=/)|/Migrations$|/Seeders$~', fn($match) => strtolower($match[0]), str_replace('\\', '/', $to));
+
+        $_to = base_path("$folder/" . str_replace('\\', '/', $namespace));
         @mkdir($_to, 0777, true);
         $save_to = self::clearPath($_to . "/" . $name . ".php");
 

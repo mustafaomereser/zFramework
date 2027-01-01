@@ -14,7 +14,7 @@ class Crypter
      */
     public static function init()
     {
-        if (!$crypt = Config::get('crypt')) throw new \Exception('Terminal ile bir şifreleme anahtarı oluşturun.', 1000);
+        if (!$crypt = @Config::get('crypt')) throw new \Exception('This installation has no encryption key yet. Create it: php terminal security key', 1000);
         self::$key  = $crypt['key'] ?? null;
         self::$salt = $crypt['salt'] ?? null;
     }

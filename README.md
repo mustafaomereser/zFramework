@@ -1,8 +1,10 @@
-<a href="https://buymeacoffee.com/mustafaomereser" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png" alt="Buy Me A Coffee" style="height: 41px !important;width: 174px !important;" ></a>
-
 # zFramework v3.7.0
 
 **Easiest, fastest PHP framework. (Simple)**
+
+Everything a web application needs in one package, and still several times faster than Laravel on the same machine:
+7,497 requests/s against 674 (both kept in memory), 4,916 against 575 under PHP-FPM, on four cores with MySQL.
+[How it was measured, and where it loses](https://claude.ai/artifact/T8fufqkJoxgipR5gSvmLj6).
 
 ![PHP](https://img.shields.io/badge/PHP-%3E%3D8.2-blue)
 ![Version](https://img.shields.io/badge/version-3.7.0-green)
@@ -34,20 +36,69 @@
 
 ### Quick Start
 
+PHP 8.2 or higher with `pdo_mysql`, `mbstring`, `curl`, `openssl` and `fileinfo`, and [Composer](https://getcomposer.org).
+
 ```bash
+git clone https://github.com/mustafaomereser/zFramework.git myapp
+cd myapp
 composer install
-php terminal run           # starts dev server on local IP:80
-php terminal help          # list all available commands
+php terminal security key   # this installation's encryption key, once
+php terminal run            # http://<your local ip>, or --host=127.0.0.1 --port=8080
 ```
 
+**The database.** Create an empty one, write its name, user and password into `database/connections.php`, then:
+
+```bash
+php terminal db migrate --seed
+```
+
+Sign in at `/auth` with `admin@localhost.com` / `admin` (the seeder is an example: change it before you go live).
+
+**A first page.** `php terminal make migration Notes --table=notes`, and `Y` when it offers the model. In
+`database/migrations/Notes.php`:
+
 ```php
-// route/web.php
-Route::get('/', fn() => view('home.index'));
-Route::post('/posts', [PostController::class, 'store']);
-Route::pre('/admin')->middleware([Auth::class])->group(function () {
-    Route::resource('/posts', PostController::class);
+public static function columns()
+{
+    return [
+        'id'    => ['primary'],
+        'title' => ['varchar:200', 'required'],
+        'timestamps',
+    ];
+}
+```
+
+`php terminal db migrate`, then the routes in `route/web.php`, **above its last line**: `Route::resource('/', …)` answers every
+one-segment address, so what comes after it is a 404.
+
+```php
+use App\Models\Note;
+use zFramework\Core\Validator;
+
+Route::get('/notes', fn() => view('app.pages.notes.index', ['notes' => (new Note)->orderBy(['id' => 'DESC'])->get()]));
+Route::post('/notes', function () {
+    (new Note)->insert(Validator::validate($_POST, ['title' => ['required', 'max:200']]));
+    return redirect('/notes');
 });
 ```
+
+and the page, `resource/views/app/pages/notes/index.php`:
+
+```php
+@extends('app.main')
+@section('body')
+<form method="post" action="/notes">
+    <?= csrf() ?>
+    <input name="title" required>
+    <button>Add</button>
+</form>
+@foreach($notes as $note)
+    <p>{{ $note['title'] }}</p>
+@endforeach
+@endsection
+```
+
+Before going live: the web server points at `public_html/`, and `php terminal inspect ready` lists what is left to do.
 
 ---
 
@@ -2373,8 +2424,8 @@ $encodedArr = Crypter::encodeArray(['a', 'b', 'c']);
 $decodedArr = Crypter::decodeArray($encodedArr);
 ```
 
-Key and salt live in their own file, `config/crypt.php`, which `security key --regen`
-rewrites in place:
+Key and salt live in their own file, `config/crypt.php`. `php terminal security key` creates it on a new
+installation, `--regen` replaces an existing one:
 
 ```php
 // config/crypt.php
@@ -2527,7 +2578,8 @@ php terminal update --config              # also write the merged config files
 php terminal update --rollback            # restore the last backup
 
 # Security
-php terminal security key --regen         # regenerate crypt key + salt
+php terminal security key                 # create crypt key + salt, if there is none
+php terminal security key --regen         # replace them
 
 # Push notifications
 php terminal push-notification keys app   # generate a VAPID key pair
@@ -2546,7 +2598,7 @@ php terminal build clear
 php terminal release make --name=v1.2 --minify
 
 # Dev server
-php terminal run
+php terminal run                          # local ip, port 80; 8080 on Linux and macOS without root
 php terminal run --host=127.0.0.1 --port=8080
 
 # Help
@@ -2777,6 +2829,10 @@ back.
   RoadRunner, stay on 3.6 or move to it.
 - **`zFramework/Kernel/app-server.php` is now `zFramework/Kernel/worker.php`.** `update` does not write to `server.json`: change its
   `app` line to `"zFramework/Kernel/worker.php"` and restart the server, or it does not start.
+- **On Linux `make migration` and `make seeder` write to `database/migrations` and `database/seeders`.** They wrote to
+  `Database/Migrations`, which `db migrate` does not read there; the same for `--module`. Move files you find in such a folder.
+- `php terminal security key` creates the key of a new installation; it said there was one. `php terminal run` needs no
+  `sockets` extension any more and takes port 8080 where 80 needs root.
 
 ### Upgrading to 3.6.0
 
@@ -4502,3 +4558,7 @@ if (!Pusher::webhook(file_get_contents('php://input'), $_SERVER['HTTP_X_PUSHER_K
 - **Limits**: 100 channels per trigger, 10 KB of data per event, channel names
   from `A-Za-z0-9_-=@,.;`. All refused before the request goes out, with the
   reason, as an `InvalidArgumentException`.
+
+---
+
+<a href="https://buymeacoffee.com/mustafaomereser" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png" alt="Buy Me A Coffee" style="height: 41px !important;width: 174px !important;" ></a>

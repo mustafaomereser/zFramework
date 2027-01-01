@@ -493,7 +493,7 @@ Attach it on the model: `public $observe = PostObserver::class;`
 ## 11. Going to production (short list)
 
 ```bash
-php terminal security key --regen        # on a fresh install
+php terminal security key                # on a fresh install
 php terminal db migrate --seed
 php terminal route cache                 # closure routes keep only their own file live
 php terminal cache clear views

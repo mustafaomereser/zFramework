@@ -45,4 +45,6 @@ Route::throttle(5, 300)->middleware([App\Middlewares\Guest::class])->group(funct
 Route::middleware([App\Middlewares\Auth::class])->group(fn() => Route::any('/sign-out', [AuthController::class, 'signout'])->name('sign-out'));
 
 Route::get('/auth-content', [AuthController::class, 'content'])->name('auth-content');
+
+# Keep this last: it answers every one-segment address (/{id}), so a route below it is a 404.
 Route::resource('/', WelcomeController::class);

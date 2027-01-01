@@ -25,21 +25,29 @@ class Run
         $port   = Terminal::$parameters['--port'] ?? 80;
 
         if (!$server) {
-            $sock = socket_create(AF_INET, SOCK_DGRAM, SOL_UDP);
-            if (@socket_connect($sock, "8.8.8.8", 53)) {
-                socket_getsockname($sock, $name); // $name passed by reference
-                socket_close($sock);
-                // This is the local machine's external IP address
-                $localAddr = $name;
-            } else $localAddr = getHostByName(getHostName());
-
-            $server = ($localAddr ?? '127.0.0.1');
+            # The address of this machine on its network: nothing is sent, the system only
+            # picks the way out. Streams, because ext-sockets is often not loaded.
+            $way    = @stream_socket_client('udp://8.8.8.8:53', $errno, $errstr, 1);
+            $server = $way ? strstr(stream_socket_get_name($way, false), ':', true) : gethostbyname(gethostname());
         }
 
         while (true) if (!@fsockopen($server, $port, $errno, $errstr, 2)) break;
         else Terminal::text("[color=red]$port is already using,[/color][color=yellow] new port is " . (++$port) . ".[/color]");
 
-        shell_exec("start http://$server:$port");
+        # Linux and macOS keep the ports below 1024 to root.
+        if ($port < 1024 && PHP_OS_FAMILY !== 'Windows' && !($probe = @stream_socket_server("tcp://$server:$port"))) {
+            Terminal::text("[color=yellow]Port $port needs root here, using 8080.[/color]");
+            $port = 8080;
+            while (@fsockopen($server, $port, $errno, $errstr, 2)) $port++;
+        }
+        if (isset($probe) && $probe) fclose($probe);
+
+        $open = match (PHP_OS_FAMILY) {
+            'Windows' => "start http://$server:$port",
+            'Darwin'  => "open http://$server:$port",
+            default   => getenv('DISPLAY') || getenv('WAYLAND_DISPLAY') ? "xdg-open http://$server:$port >/dev/null 2>&1 &" : null,
+        };
+        if ($open) shell_exec($open);
 
         Terminal::clear();
 

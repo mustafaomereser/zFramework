@@ -143,7 +143,8 @@ class Response
      */
     public static function status(?int $code = null): int
     {
-        if ($code !== null) http_response_code($code);
+        # A command that has printed something has no response to set it on.
+        if ($code !== null && !(PHP_SAPI === 'cli' && headers_sent())) http_response_code($code);
         return (int) (http_response_code() ?: 200);
     }
 

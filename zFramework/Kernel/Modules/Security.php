@@ -15,19 +15,21 @@ class Security
     }
 
     /**
-     * Description: Create a crypt key.
+     * Description: Create the crypt key of a new installation.
      * Usage: php terminal security key [--regen]
      * @param --regen (optional) force regenerate existing key
      */
     public static function key()
     {
-        if (in_array('--regen', Terminal::$parameters)) {
+        $new = !is_file(base_path('/config/crypt.php'));
+
+        if ($new || in_array('--regen', Terminal::$parameters)) {
             Config::set('crypt', [
                 'key'  => Str::rand(30),
                 'salt' => Str::rand(30)
             ]);
 
-            Terminal::text('[color=green]Security crypt key is regenerated.[/color]');
+            Terminal::text($new ? '[color=green]Security crypt key is created: config/crypt.php[/color]' : '[color=green]Security crypt key is regenerated.[/color]');
         } else {
             Terminal::text('[color=red]Security crypt key is already exists! (for force --regen)[/color]');
         }

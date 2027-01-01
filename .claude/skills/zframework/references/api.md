@@ -653,7 +653,7 @@ php terminal pusher test {app} {channel} {event}   # send one event now; `-` for
                               | subscribers {app} | prune {app} --failures=10
 
 # Security / release / server
-php terminal security key [--regen]
+php terminal security key [--regen]     # creates config/crypt.php if it is not there; --regen replaces it
 php terminal release make [--name=x] [--date=Y-m-d] [--minify]
 php terminal run [--host=0.0.0.0] [--port=8080] [--opcache]
 php terminal run server serve|status|reload|stop   # serve --watch while developing; php-application-server, settings in server.json

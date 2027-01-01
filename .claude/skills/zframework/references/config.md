@@ -213,7 +213,7 @@ RuntimeException. See README §22.
 ```php
 return ['key' => '...', 'salt' => '...'];
 ```
-Generated, gitignored. `php terminal security key --regen` on a fresh install. Regenerating
+Generated, gitignored. `php terminal security key` on a fresh install. Regenerating
 invalidates everything `Crypter` produced: api tokens in cookies, obfuscated cookie values.
 
 ## `database/connections.php`

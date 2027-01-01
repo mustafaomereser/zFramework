@@ -173,7 +173,7 @@ function script_name()
 // Get Current URI
 function uri()
 {
-    $uri = str_replace((script_name() ?? ''), '', $_SERVER['REQUEST_URI']);
+    $uri = str_replace((script_name() ?? ''), '', $_SERVER['REQUEST_URI'] ?? '/');
     if (!strlen($uri)) $add = '/';
     return ($uri . @$add);
 }
