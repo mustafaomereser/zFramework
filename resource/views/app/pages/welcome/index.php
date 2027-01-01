@@ -1,81 +1,77 @@
 @extends('app.main')
 @section('body')
-<div class="zf-head">
+<section class="zf-hero">
     <div>
         <h1><?= _l('lang.start.title') ?></h1>
         <p><?= _l('lang.start.lead') ?></p>
-    </div>
-</div>
-
-<div class="row g-4">
-    <div class="col-lg-5">
-        <div class="card zf-card h-100">
-            <div class="card-body">
-                <h2 class="card-title mb-3"><?= _l('lang.start.setup') ?></h2>
-                <div class="zf-rows">
-                    <div>
-                        <div class="top">PHP <?= PHP_VERSION ?> <span class="zf-state <?= $missing ? 'bad' : 'ok' ?>"><?= _l($missing ? 'lang.start.missing' : 'lang.start.ready') ?></span></div>
-                        <?php if ($missing) : ?><div class="hint"><?= _l('lang.start.extensions') ?> <code><?= implode('</code> <code>', $missing) ?></code></div><?php endif ?>
-                    </div>
-                    <div>
-                        <div class="top"><?= _l('lang.start.key') ?> <span class="zf-state <?= $has_key ? 'ok' : 'bad' ?>"><?= _l($has_key ? 'lang.start.ready' : 'lang.start.missing') ?></span></div>
-                        <?php if (!$has_key) : ?><div class="hint"><code>php terminal security key</code></div><?php endif ?>
-                    </div>
-                    <div id="database">
-                        <div class="top"><?= _l('lang.start.database') ?> <span class="zf-state">…</span></div>
-                        <div class="hint" hidden></div>
-                    </div>
-                    <div>
-                        <div class="top"><?= _l('lang.start.debug') ?> <span class="zf-state <?= $debug ? 'warn' : 'ok' ?>"><?= _l($debug ? 'lang.start.on' : 'lang.start.off') ?></span></div>
-                        <?php if ($debug) : ?><div class="hint"><?= _l('lang.start.debug-hint') ?></div><?php endif ?>
-                    </div>
-                    <div>
-                        <div class="top"><?= _l('lang.start.edit') ?></div>
-                        <div class="hint"><code>route/web.php</code><br><code>resource/views/app/pages/welcome/index.php</code></div>
-                    </div>
-                </div>
-            </div>
+        <div class="links">
+            <a href="https://github.com/mustafaomereser/zFramework/blob/main/README.md" target="_blank" class="btn btn-brand"><?= _l('lang.start.docs') ?></a>
+            <a href="<?= route('examples') ?>" class="btn border"><?= _l('lang.examples') ?></a>
+            <a href="https://github.com/mustafaomereser/zFramework" target="_blank" class="btn border"><i class="fab fa-github me-1"></i> GitHub</a>
         </div>
     </div>
 
-    <div class="col-lg-7">
-        <div class="zf-terminal">
-            <div class="bar">
-                <span><?= _l('lang.start.try') ?></span>
-                <?php foreach (['help', 'inspect ready', 'route list', 'db migrate', 'state check'] as $command) : ?>
-                    <button type="button" data-command="<?= $command ?>"><?= $command ?></button>
-                <?php endforeach ?>
-            </div>
-            <pre id="terminal-body" aria-live="polite"><?= _l('lang.start.terminal') ?></pre>
-            <form id="terminal-form">
-                <?= csrf() ?>
-                <label for="terminal-input">php terminal</label>
-                <input type="text" name="command" id="terminal-input" autocomplete="off" autocapitalize="off" spellcheck="false">
-            </form>
+    <div class="zf-orbit" aria-hidden="true">
+        <div class="scene">
+            <div class="z"><?php for ($layer = 0; $layer < 11; $layer++) : ?><i style="--i: <?= $layer ?>"></i><?php endfor ?></div>
+            <div class="ring"><?php foreach (mb_str_split('FRAMEWORK•FRAMEWORK•') as $i => $letter) : ?><span style="--i: <?= $i ?>"><?= $letter ?></span><?php endforeach ?></div>
         </div>
     </div>
-</div>
+</section>
 
-<div class="row g-4 mt-0">
-    <?php foreach ([
-        [route('examples'), 'fad fa-flask', 'examples', false],
-        ['https://github.com/mustafaomereser/zFramework/blob/main/README.md', 'fad fa-book', 'docs', true],
-        ['https://github.com/mustafaomereser/zFramework', 'fab fa-github', 'github', true],
-    ] as [$link, $icon, $key, $outside]) : ?>
-        <div class="col-md-4">
-            <a href="<?= $link ?>" <?= $outside ? 'target="_blank"' : null ?> class="card zf-card h-100">
-                <div class="card-body">
-                    <h2 class="card-title"><i class="<?= $icon ?> text-secondary me-2"></i><?= _l("lang.start.$key") ?></h2>
-                    <p class="mb-0"><?= _l("lang.start.$key-text") ?></p>
-                </div>
-            </a>
-        </div>
-    <?php endforeach ?>
-</div>
+<section class="zf-checks">
+    <div>
+        <div class="name">PHP <?= PHP_VERSION ?></div>
+        <span class="zf-state <?= $missing ? 'bad' : 'ok' ?>"><?= _l($missing ? 'lang.start.missing' : 'lang.start.ready') ?></span>
+        <?php if ($missing) : ?><div class="hint"><?= _l('lang.start.extensions') ?> <code><?= implode('</code> <code>', $missing) ?></code></div><?php endif ?>
+    </div>
+    <div>
+        <div class="name"><?= _l('lang.start.key') ?></div>
+        <span class="zf-state <?= $has_key ? 'ok' : 'bad' ?>"><?= _l($has_key ? 'lang.start.ready' : 'lang.start.missing') ?></span>
+        <?php if (!$has_key) : ?><div class="hint"><code>php terminal security key</code></div><?php endif ?>
+    </div>
+    <div id="database">
+        <div class="name"><?= _l('lang.start.database') ?></div>
+        <span class="zf-state">…</span>
+        <div class="hint" hidden></div>
+    </div>
+    <div>
+        <div class="name"><?= _l('lang.start.debug') ?></div>
+        <span class="zf-state <?= $debug ? 'warn' : 'ok' ?>"><?= _l($debug ? 'lang.start.on' : 'lang.start.off') ?></span>
+        <?php if ($debug) : ?><div class="hint"><?= _l('lang.start.debug-hint') ?></div><?php endif ?>
+    </div>
+</section>
+
+<section class="zf-terminal">
+    <div class="bar">
+        <span><?= _l('lang.start.try') ?></span>
+        <?php foreach (['help', 'inspect ready', 'route list', 'db migrate', 'state check', 'make controller PostController'] as $command) : ?>
+            <button type="button" data-command="<?= $command ?>"><?= $command ?></button>
+        <?php endforeach ?>
+    </div>
+    <pre id="terminal-body" aria-live="polite"><?= _l('lang.start.terminal') ?></pre>
+    <form id="terminal-form">
+        <?= csrf() ?>
+        <label for="terminal-input">php terminal</label>
+        <input type="text" name="command" id="terminal-input" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </form>
+</section>
+
+<p class="text-secondary mt-4 mb-0" style="font-size: 14px"><?= _l('lang.start.edit') ?> <code>route/web.php</code> <code>resource/views/app/pages/welcome/index.php</code></p>
 @endsection
 
 @section('footer')
 <script>
+    // The scene leans a little towards the pointer.
+    (() => {
+        const scene = document.querySelector('.zf-orbit .scene');
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        document.querySelector('.zf-hero').addEventListener('pointermove', e => {
+            scene.style.setProperty('--x', ((e.clientX / innerWidth - .5) * 24).toFixed(1));
+            scene.style.setProperty('--y', ((.5 - e.clientY / innerHeight) * 14).toFixed(1));
+        });
+    })();
+
     // Asked for after the page is drawn: a database that is down takes two seconds to say so.
     $.get('<?= route("welcome.database") ?>', database => {
         const row = $('#database');

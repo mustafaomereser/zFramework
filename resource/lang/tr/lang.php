@@ -24,9 +24,8 @@ return [
 
     # Karşılama sayfası
     'start' => [
-        'title'         => 'zFramework çalışıyor',
-        'lead'          => 'Ne hazır, ne eksik, kalanını bitirmek için de bir terminal.',
-        'setup'         => 'Kurulum',
+        'title'         => 'Çalışıyor. Sıra sende.',
+        'lead'          => 'Bu sayfa neyin hazır, neyin eksik olduğunu söyler. Gerisi senin.',
         'ready'         => 'Hazır',
         'missing'       => 'Eksik',
         'on'            => 'Açık',
@@ -39,14 +38,9 @@ return [
         'database-hint' => 'Adı, kullanıcısı ve parolası şurada:',
         'debug'         => 'Hata ayıklama',
         'debug-hint'    => 'Hatalar bütün ayrıntısıyla görünür. Yayına çıkmadan <code>config/framework.php</code> içinde kapat.',
-        'edit'          => 'Buradan başla',
+        'edit'          => 'Bu sayfayı değiştirmek için:',
         'try'           => 'Dene',
         'terminal'      => 'Yukarıdan bir komut seç ya da yaz, sonra Enter.',
-        'examples'      => 'Örnekler',
-        'examples-text' => 'Canlı olaylar ve bildirimler, çalışır hâlde ve koduyla.',
         'docs'          => 'Belgeler',
-        'docs-text'     => 'Route, model, giriş, kuyruk ve geri kalan her şey.',
-        'github'        => 'GitHub',
-        'github-text'   => 'Kaynak kod, sürümler ve bulduğun hatayı yazacağın yer.',
     ]
 ];

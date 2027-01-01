@@ -24,9 +24,8 @@ return [
 
     # The welcome page
     'start' => [
-        'title'         => 'zFramework is running',
-        'lead'          => 'What is ready, what is missing, and a terminal to finish the rest.',
-        'setup'         => 'Setup',
+        'title'         => 'It runs. Build something.',
+        'lead'          => 'This page tells you what is ready and what is missing. The rest is yours.',
         'ready'         => 'Ready',
         'missing'       => 'Missing',
         'on'            => 'On',
@@ -39,14 +38,9 @@ return [
         'database-hint' => 'Name, user and password are in',
         'debug'         => 'Debug',
         'debug-hint'    => 'Errors are shown in full. Turn it off in <code>config/framework.php</code> before you go live.',
-        'edit'          => 'Start editing',
+        'edit'          => 'Change this page in',
         'try'           => 'Try',
         'terminal'      => 'Pick a command above or type one, then press Enter.',
-        'examples'      => 'Examples',
-        'examples-text' => 'Live events and push notifications, running, with their code.',
         'docs'          => 'Documentation',
-        'docs-text'     => 'Routes, models, sign-in, queue and everything else.',
-        'github'        => 'GitHub',
-        'github-text'   => 'The source, the releases, and a place for a bug you found.',
     ]
 ];
