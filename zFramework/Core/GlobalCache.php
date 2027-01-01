@@ -79,6 +79,25 @@ class GlobalCache
      */
     public static function cache(string $name, \Closure $callback, int|null $timeout = null)
     {
+        if (!$timing = \zFramework\Run::timing()) return self::read($name, $callback, $timeout);
+
+        # What it cost to make is part of it, and the queries that took are reported on their own.
+        $made = false;
+        try {
+            return self::read($name, function () use ($callback, &$made) {
+                $made = true;
+                return $callback();
+            }, $timeout);
+        } finally {
+            Profiler::mark('cache', hrtime(true) - $timing, $name, ['hit' => !$made]);
+        }
+    }
+
+    /**
+     * cache() without the clock.
+     */
+    private static function read(string $name, \Closure $callback, int|null $timeout): mixed
+    {
         $key = self::getName($name);
 
         # L1: APCu. Server-local, so it cannot be invalidated from anywhere else -

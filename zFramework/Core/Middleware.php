@@ -14,8 +14,14 @@ class Middleware
     {
         $declined = [];
         foreach ($middlewares as $middleware) {
-            $call = new $middleware();
-            if ($call->attempt()) continue;
+            $timing = \zFramework\Run::timing();
+            try {
+                $call   = new $middleware();
+                $passed = $call->attempt();
+            } finally {
+                if ($timing) Profiler::mark('middleware', hrtime(true) - $timing, $middleware);
+            }
+            if ($passed) continue;
             $declined[] = $middleware;
             if (!$callback) $call->error();
         }

@@ -40,8 +40,8 @@ class Recorder
     private static array $stages = [];
 
     /**
-     * The same reports one by one, [stage, start ms, duration ms, detail], for the
-     * Replay tab. Only with debug on: a query's statement is in there.
+     * The same reports one by one, [stage, start ms, duration ms, detail, more], for the
+     * Replay tab, in the order they ended. Only with debug on: a query's statement is in there.
      */
     private static array $events = [];
 
@@ -55,7 +55,30 @@ class Recorder
      */
     private static ?string $run = null;
 
-    const EVENTS = 200;
+    const EVENTS = 1000;
+
+    /**
+     * What a stage is counted under in breakdown().
+     */
+    const GROUPS = [
+        'boot'       => 'boot',
+        'middleware' => 'middleware',
+        'route'      => 'framework',
+        'finish'     => 'framework',
+        'controller' => 'controller',
+        'connect'    => 'database',
+        'schema'     => 'database',
+        'query'      => 'database',
+        'view'       => 'view',
+        'partial'    => 'view',
+        'compile'    => 'view',
+        'session'    => 'session',
+        'cache'      => 'cache',
+        'http'       => 'http',
+        'mail'       => 'mail',
+        'analyzer'   => 'analyzer',
+        'deferred'   => 'deferred',
+    ];
 
     public static function flushRequestState(): void
     {
@@ -82,15 +105,19 @@ class Recorder
 
         # From here the framework reports each stage it finishes. Without this
         # call it reports nothing and the timing code in it costs a comparison.
-        \zFramework\Core\Profiler::listen(function (string $stage, float $ns, ?string $detail = null) use ($debug) {
+        \zFramework\Core\Profiler::listen(function (string $stage, float $ns, ?string $detail, array $more, float $ended) use ($debug) {
             self::$stages[$stage] = (self::$stages[$stage] ?? 0) + $ns;
-            if (!$debug || count(self::$events) >= self::EVENTS) return;
 
-            $ended = (microtime(true) - self::started()) * 1000;
-            self::$events[] = [$stage, round(max(0, $ended - $ns / 1e6), 3), round($ns / 1e6, 3), $detail === null ? null : mb_substr(trim(preg_replace('/\s+/', ' ', $detail)), 0, 400)];
+            # A loop fills the list with what it repeats; the stages around it still get in.
+            if (!$debug || (count(self::$events) >= self::EVENTS && !in_array($stage, ['boot', 'route', 'controller', 'view', 'finish'], true))) return;
+
+            $ended = ($ended - self::started()) * 1000;
+            self::$events[] = [$stage, round(max(0, $ended - $ns / 1e6), 3), round($ns / 1e6, 3), $detail === null ? null : mb_substr(trim(preg_replace('/\s+/', ' ', $detail)), 0, 2000), $more];
         });
 
-        register_shutdown_function([self::class, 'write']);
+        # Registered again when its turn comes, which puts it last: the session is written
+        # at shutdown as well, and the visitor waits for that too.
+        register_shutdown_function(fn() => register_shutdown_function([self::class, 'write']));
     }
 
     private static function started(): float
@@ -200,6 +227,9 @@ class Recorder
             ];
         }
 
+        # What only the browser would know, and a redirect not even that one.
+        if (self::$run) $record['headers'] = array_map(fn($header) => preg_replace('/^(Set-Cookie:\s*[^=]+=)[^;]*/i', '$1...', $header), headers_list());
+
         @file_put_contents(
             $directory . '/' . (self::$run ?? date('Ymd-His') . '-' . substr(md5(uniqid('', true)), 0, 6)) . '.json',
             json_encode($record, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
@@ -249,6 +279,51 @@ class Recorder
             'controller' => round($controller - $view, 3),
             'view'       => $view,
         ];
+    }
+
+    /**
+     * One request step by step, and every millisecond of it counted once: a step's own
+     * time is what the steps inside it do not account for.
+     *
+     * @param array $record
+     * @return array{steps: array, parts: array} steps: [stage, start, ms, own ms, depth, detail, more],
+     *               in the order they began. parts: group => ms, adding up to total_ms; see GROUPS.
+     */
+    public static function breakdown(array $record): array
+    {
+        $total  = $record['total_ms'];
+        $events = $record['events'] ?? [];
+
+        # Recorded with debug off, or before boot was measured.
+        if (!in_array('boot', array_column($events, 0), true)) array_unshift($events, ['boot', 0, $record['boot_ms'], null]);
+        if (!isset($record['events'])) foreach (['view', 'controller'] as $stage)
+            if ($time = $record["{$stage}_ms"] ?? 0) $events[] = [$stage, $total - $time, $time, null];
+
+        # Reported when they end, so what is inside a step is already on the pile. By the
+        # middle, as two clocks never agree on where one step stops and the next begins.
+        $pile = [];
+        foreach ($events as $event) {
+            [$stage, $start, $time, $detail] = $event;
+            $inside = [];
+            while ($pile && end($pile)['start'] + end($pile)['ms'] / 2 >= $start) array_unshift($inside, array_pop($pile));
+            $pile[] = ['stage' => $stage, 'start' => $start, 'ms' => $time, 'detail' => $detail, 'more' => $event[4] ?? [], 'inside' => $inside];
+        }
+
+        $steps = [];
+        $parts = array_fill_keys([...array_values(self::GROUPS), 'unmeasured'], 0);
+        $walk  = function (array $pile, int $depth) use (&$walk, &$steps, &$parts) {
+            foreach ($pile as $step) {
+                $own = max(0, $step['ms'] - array_sum(array_column($step['inside'], 'ms')));
+                $parts[self::GROUPS[$step['stage']] ?? 'controller'] += $own;
+                $steps[] = [$step['stage'], $step['start'], $step['ms'], round($own, 3), $depth, $step['detail'], $step['more']];
+                $walk($step['inside'], $depth + 1);
+            }
+        };
+        $walk($pile, 0);
+
+        $parts['unmeasured'] = max(0, $total - array_sum($parts));
+
+        return ['steps' => $steps, 'parts' => array_map(fn($ms) => round($ms, 3), $parts)];
     }
 
     /**

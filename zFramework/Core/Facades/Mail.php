@@ -294,7 +294,12 @@ class Mail
         foreach ($data['attachements'] ?? [] as $attach) self::$mail->addAttachment($attach);
 
         self::$toMail = [];
-        $status = self::$mail->send();
+        $timing = \zFramework\Run::timing();
+        try {
+            $status = self::$mail->send();
+        } finally {
+            if ($timing) \zFramework\Core\Profiler::mark('mail', hrtime(true) - $timing, 'sent over SMTP');
+        }
 
         self::$mail->clearAllRecipients();
         self::$mail->clearReplyTos();

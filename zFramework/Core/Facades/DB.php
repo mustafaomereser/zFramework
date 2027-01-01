@@ -214,7 +214,9 @@ class DB
                 # discard() ends as well, until the worker has no files left.
                 if (defined('ZF_WORKER')) unset($options[\PDO::ATTR_PERSISTENT]);
 
+                $timing     = \zFramework\Run::timing();
                 $connection = new \PDO($parameters[0], $parameters[1], ($parameters[2] ?? null), $options);
+                if ($timing) \zFramework\Core\Profiler::mark('connect', hrtime(true) - $timing, $this->db);
             } catch (\Throwable $err) {
                 # 503 + Retry-After rather than an error page, so a load balancer's
                 # health check pulls this node out and puts it back once the
@@ -253,7 +255,11 @@ class DB
         if (isset($this->dbname) && $this->dbname !== $name) throw new \RuntimeException("DB: this instance was connected to `{$this->dbname}`, `{$this->db}` is now `$name`. Create a new one.");
         $this->dbname = $name;
 
-        if (isset($new_connection)) $this->tables();
+        if (isset($new_connection)) {
+            $timing = \zFramework\Run::timing();
+            $this->tables();
+            if ($timing) \zFramework\Core\Profiler::mark('schema', hrtime(true) - $timing, $this->db);
+        }
         return $this->connection = $GLOBALS['databases']['connections'][$this->db];
     }
 
@@ -283,9 +289,10 @@ class DB
      * @param array       $data
      * @param float       $started microtime(true) when it began, or the elapsed seconds.
      * @param string|null $error   The driver's message when it failed.
+     * @param int|null    $rows    Rows it returned or changed, where the driver knows.
      * @return void
      */
-    private function logQuery(string $sql, array $data, float $started, ?string $error = null): void
+    private function logQuery(string $sql, array $data, float $started, ?string $error = null, ?int $rows = null): void
     {
         if (!Config::debug() || count(self::$queryLog) >= self::QUERY_LOG_LIMIT) return;
 
@@ -294,8 +301,12 @@ class DB
 
         self::$queryLog[] = ['sql' => $sql, 'bindings' => $data, 'ms' => round($seconds * 1000, 3), 'db' => $this->db, 'error' => $error];
 
-        # Not autoloaded: nothing is listening unless the class is already here.
-        if (class_exists(\zFramework\Core\Profiler::class, false)) \zFramework\Core\Profiler::mark('query', $seconds * 1e9, $sql);
+        if (\zFramework\Run::timing()) \zFramework\Core\Profiler::mark('query', $seconds * 1e9, $sql, fn() => [
+            'db'    => $this->db,
+            'rows'  => $rows,
+            'from'  => DbCollector::source(),
+            'error' => $error,
+        ]);
     }
 
     /**
@@ -357,7 +368,7 @@ class DB
 
         $queryTime = microtime(true) - $queryTime;
 
-        $this->logQuery($sql, $data, $queryTime);
+        $this->logQuery($sql, $data, $queryTime, null, $e->rowCount());
 
         # SELECT only - EXPLAIN on a write costs a round-trip and suggests
         # nothing - and never without debug, since analysing a query means
@@ -375,7 +386,11 @@ class DB
             }
 
             $rate = (float) $configured;
-            if ($rate > 0 && ($rate >= 1 || (mt_rand() / mt_getrandmax()) < $rate)) DbCollector::analyze($this, $sql, $data, $queryTime, $e->rowCount());
+            if ($rate > 0 && ($rate >= 1 || (mt_rand() / mt_getrandmax()) < $rate)) {
+                $timing = \zFramework\Run::timing();
+                DbCollector::analyze($this, $sql, $data, $queryTime, $e->rowCount());
+                if ($timing) \zFramework\Core\Profiler::mark('analyzer', hrtime(true) - $timing, 'the query analyzer');
+            }
         }
         $this->reset();
         return $e;

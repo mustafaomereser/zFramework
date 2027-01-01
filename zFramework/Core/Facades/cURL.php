@@ -173,9 +173,13 @@ class cURL
             return strlen($line);
         });
 
+        $timing   = \zFramework\Run::timing();
         $response = curl_exec($this->handle);
         $error    = ['error_no' => curl_errno($this->handle), 'error_message' => curl_error($this->handle)];
         $info     = curl_getinfo($this->handle) + ['headers' => $headers];
+
+        # Without the query string, it is where tokens travel.
+        if ($timing) \zFramework\Core\Profiler::mark('http', hrtime(true) - $timing, ($this->method ?? ($this->post ? 'POST' : 'GET')) . ' ' . strtok($this->url, '?'), ['status' => $info['http_code'], 'error' => $error['error_message'] ?: null]);
 
         if ($callback != null) return $callback($response, $info, $error);
 

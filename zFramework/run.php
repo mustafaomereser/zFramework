@@ -29,6 +29,45 @@ class Run
     public static array $build = [];
 
     /**
+     * hrtime() when somebody is profiling this request, otherwise 0. What is measured
+     * starts with this and hands the difference to Profiler::mark().
+     *
+     * class_exists(..., false) does not autoload: with nothing profiling, asking would be
+     * the only reason to compile Profiler.php.
+     *
+     * @return int
+     */
+    public static function timing(): int
+    {
+        return class_exists(\zFramework\Core\Profiler::class, false) && \zFramework\Core\Profiler::active() ? hrtime(true) : 0;
+    }
+
+    /**
+     * The step that has just ended, for the same reader; see Profiler::lap().
+     */
+    private static function lap(?string $stage = null, ?string $detail = null): void
+    {
+        if (class_exists(\zFramework\Core\Profiler::class, false)) \zFramework\Core\Profiler::lap($stage, $detail);
+    }
+
+    /**
+     * Have boot measured step by step when this request is going to be recorded.
+     * Debug only: with it off this is one comparison.
+     */
+    private static function watch(): void
+    {
+        if (!Config::debug() || PHP_SAPI === 'cli' || !(isset($_SERVER['HTTP_X_PROFILE_RUN']) || Config::framework('profiling.enabled'))) return;
+
+        global $bootstrap_at;
+        $now = microtime(true);
+
+        \zFramework\Core\Profiler::watch($bootstrap_at ? [
+            ['boot', max(0, $bootstrap_at - $_SERVER['REQUEST_TIME_FLOAT']) * 1e9, 'PHP starts', [], $bootstrap_at],
+            ['boot', ($now - $bootstrap_at) * 1e9, 'bootstrap.php', [], $now],
+        ] : []);
+    }
+
+    /**
      * Include a file the framework itself generated, null when it is broken.
      *
      * One cut short - an upload that dropped, a disk that filled, a power cut - is a
@@ -292,13 +331,19 @@ class Run
         self::$providersLoaded = true;
 
         if (self::$build) {
-            foreach (self::$build['providers'] as $provider) new $provider;
+            foreach (self::$build['providers'] as $provider) {
+                new $provider;
+                self::lap('boot', $provider);
+            }
             return new self();
         }
 
         # Not glob(): it stats every file it finds, for twice the time.
         foreach (@scandir(BASE_PATH . '/App/Providers') ?: [] as $file)
-            if ($file[0] !== '.' && str_ends_with($file, '.php')) new ('App\\Providers\\' . substr($file, 0, -4));
+            if ($file[0] !== '.' && str_ends_with($file, '.php')) {
+                new ($provider = 'App\\Providers\\' . substr($file, 0, -4));
+                self::lap('boot', $provider);
+            }
         return new self();
     }
 
@@ -353,6 +398,7 @@ class Run
             if ($info['status']) self::$modules[$info['sort']] = (['module' => $module, 'path' => "$path/$module"] + $info);
         }
         ksort(self::$modules);
+        self::lap('boot', 'modules found');
         return new self();
     }
 
@@ -365,7 +411,9 @@ class Run
     {
         foreach (self::$modules as $module) {
             if (!$module['status']) continue;
-            if (!$skipRoutes) self::includer($module['path'] . "/route");
+            if ($skipRoutes) continue;
+            self::includer($module['path'] . "/route");
+            self::lap('boot', "routes of modules/$module[module]");
         }
         return new self();
     }
@@ -389,6 +437,7 @@ class Run
 
             $menu = $GLOBALS['menu'] ?? [];
             $module['callback']();
+            self::lap('boot', "callback of modules/$module[module]");
             # Whose entry it is, for a layout that wants to say so.
             foreach (array_diff_key($GLOBALS['menu'] ?? [], $menu) as $key => $item)
                 if (is_array($item)) $GLOBALS['menu'][$key] += ['module' => basename($module['path'])];
@@ -464,13 +513,16 @@ class Run
         try {
             self::includer(FRAMEWORK_PATH . '/modules', false);
             self::includer(FRAMEWORK_PATH . '/modules/error_handlers/loader.php');
+            self::watch();
 
             \zFramework\Core\View::setSettings(self::viewSettings());
+            self::lap('boot', 'view settings');
 
             # Before the route files, as it always was: a global middleware may set
             # up state the route definitions depend on - resolving a tenant and
             # registering its database connection, for one.
             self::includer(BASE_PATH . '/App/Middlewares/autoload.php');
+            self::lap();
 
             # Compiled route table (php terminal route cache): skips parsing and
             # executing every route file, which on a large project is the single
@@ -508,6 +560,8 @@ class Run
                 if ($cached) \zFramework\Core\Route::useCompiled($compiled['routes'] ?? $compiled, $compiled['index'] ?? null);
             }
 
+            self::lap('boot', $cached ? 'route table from its cache' : 'no route cache');
+
             $before = self::$included;
             self::initProviders()::findModules(base_path('/modules'))::loadModules($cached);
 
@@ -515,12 +569,16 @@ class Run
             # everything else is the table above. After the providers and modules,
             # where an uncached boot runs every route file - a live file that reads
             # what a provider set up saw nothing when this ran before them.
-            if ($cached) \zFramework\Core\Route::revive((array) ($compiled['live'] ?? []));
+            if ($cached) {
+                \zFramework\Core\Route::revive((array) ($compiled['live'] ?? []));
+                self::lap('boot', 'route files with closures');
+            }
 
             if (!$cached) {
                 # Cacheable routes first, on their own, so the table written below
                 # holds exactly what a CLI `route cache` would have produced.
                 self::includer(BASE_PATH . '/route', true, false, '.php', BASE_PATH . '/route/dynamic');
+                self::lap('boot', 'route files');
 
                 # Refresh only a cache that already existed and went stale. Creating
                 # one is `php terminal route cache` - otherwise an application with a
@@ -546,6 +604,7 @@ class Run
             foreach ([\zFramework\Core\View::class, \zFramework\Core\Facades\DB::class] as $class)
                 if (class_exists($class, false)) $class::rememberBoot();
             self::rememberEnvironment();
+            self::lap('boot', 'route index');
         } catch (\zFramework\Core\ResponseSignal $signal) {
             # A worker boots before any request exists: there is nobody to answer,
             # and the table left half-built would turn every later request into a
@@ -716,9 +775,11 @@ class Run
             # accumulate. A cached table could not hold them at all.
             \zFramework\Core\Route::restoreTable(self::$bootRoutes, self::$bootIndex);
             self::dynamicRoutes();
+            self::lap('boot', 'route/dynamic');
 
             # Every route is registered by now: resolve the request once, then run it.
             \zFramework\Core\Route::match();
+            self::lap('route', 'matched');
             \zFramework\Core\Route::run();
             self::forgetOneTimeData();
         } catch (\zFramework\Core\ResponseSignal $signal) {
@@ -739,6 +800,8 @@ class Run
                 self::sendSignal($signal);
             }
         }
+
+        self::lap('finish', $failed ? 'the error page' : null);
 
         # Release the response, then run whatever was handed to Defer::after().
         # Outside the try/catch on purpose: deferred jobs handle their own errors,

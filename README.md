@@ -2839,7 +2839,8 @@ back.
 - **The `/demo` pages are a module, `modules/Examples`**, with five new ones around a small shop: a slow search and its
   missing index, a table that changes, what one order did, a live response, a rate limit. Delete the directory and
   they are gone. A project that has the old ones keeps them.
-- **`/profiling` and `/hookshot` are redrawn.** New there: **Replay** (§19). Clearing the records is a `POST` now, and
+- **`/profiling` and `/hookshot` are redrawn.** New there: **Replay** (§19), which runs a page again and
+  says where every millisecond went, what each query did and what came back. Clearing the records is a `POST` now, and
   the report no longer records its own pages. Hookshot's history and variables in the browser are kept. It failed
   from the second visit on under a worker.
 - `php terminal security key` creates the key of a new installation; it said there was one. `php terminal run` needs no
@@ -3926,13 +3927,29 @@ with `enabled` false it shows the old runs and says recording is off).
 ],
 ```
 
-**Replay** (`/profiling/replay`, debug only) runs a page again and plays it back in slow motion:
-boot, route, controller, each query, view, answer, on one timeline, next to the median recorded for
-that page. It needs no switch: the page sends the request with an `X-Profile-Run` header and only
-that one is recorded, apart from the rest. Once, five or twenty times, GET only, as the visitor
-looking at it. A recorded request is played from its row without running anything. Queries are
-reported with debug on, as `query` events of `Profiler`, without their values. A long-running
-worker records nothing, so there is nothing to replay under one.
+**Replay** (`/profiling/replay`, debug only) runs a page again and accounts for every millisecond of it:
+
+- **Who took it**: starting up, middlewares, controller, database, templates, session, cache, calls to other
+  servers, mail, deferred work. Each is counted once, without what ran inside it, so together they are the whole
+  request; what no step covers is shown as *not measured*. Run the page again after a change and each line says what it gained.
+- **Steps**: all of them on one timeline, boot opened up to each provider, module and middleware.
+- **Database**: when it connected, and for each query when it was sent, when it came back, the rows, and the line
+  of your code that asked. The same text run several times is pointed out.
+- **Answer**: the page or the JSON it returned, its headers, where a redirect goes.
+
+It needs no switch: the page sends the request with an `X-Profile-Run` header and only that one is
+recorded, apart from the rest. Once, unless you ask for five or twenty; GET only, as the visitor
+looking at it. A recorded request opens from its row without running anything. Queries are shown without
+their values and cookies without theirs. A long-running worker records nothing, so there is nothing to
+replay under one.
+
+An application reports a step of its own the same way the framework does:
+
+```php
+$timing = Run::timing();          // 0 unless this request is being profiled
+$report = $this->build($rows);
+if ($timing) Profiler::mark('report', hrtime(true) - $timing, 'monthly report');
+```
 
 `/profiling/queries` shows what the query analyzer (`queryAnalyze`, debug only) recorded: each
 query shape with its runs, total and average time, rows scanned and returned, its indexes and the

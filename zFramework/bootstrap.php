@@ -1,4 +1,5 @@
 <?php
+$bootstrap_at = microtime(true); # for a request somebody profiles
 define('FRAMEWORK_PATH', __DIR__);
 define('FRAMEWORK_VERSION', '3.6.1');
 $app_config = include(BASE_PATH . "/config/app.php");

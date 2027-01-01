@@ -164,12 +164,14 @@ class Defer
 
         foreach (self::$jobs as [$job, $label]) {
             $started = microtime(true);
+            $timing  = \zFramework\Run::timing();
             try {
                 $job();
             } catch (\Throwable $e) {
                 # One bad job must not take the rest of the queue with it.
                 self::report($e);
             } finally {
+                if ($timing) \zFramework\Core\Profiler::mark('deferred', hrtime(true) - $timing, $label ?: 'unnamed job');
                 $ms = round((microtime(true) - $started) * 1000);
                 if ($ms > self::SLOW_JOB_MS)
                     self::report(new \Exception("Defer job `" . ($label ?: 'unnamed') . "` took {$ms}ms - consider a queue."));

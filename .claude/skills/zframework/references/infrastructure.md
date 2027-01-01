@@ -567,16 +567,23 @@ Disabling the module stops recording regardless of config.
 Recorder::begin()   Recorder::write()   Recorder::all()   Recorder::summary(?array $records = null)
 Recorder::clear(): int          Recorder::directory(): string
 Recorder::parts(array $record): array        // boot, framework, controller, view: adds up to total_ms
+Recorder::breakdown(array $record): array    // ['steps' => [[stage, start, ms, own ms, depth, detail, more], ...], 'parts' => [group => ms]]
 Recorder::takeRun(string $id): ?array        // the one Replay asked for, once
 
 Profiler::listen(?\Closure $collector)   Profiler::active(): bool
-Profiler::mark(string $stage, float $nanoseconds, ?string $detail = null)   // 'controller', 'view'; 'query' with its statement in debug
+Profiler::mark(string $stage, float $nanoseconds, ?string $detail = null, array|\Closure|null $more = null)
+Profiler::lap(?string $stage = null, ?string $detail = null)   // everything since the last lap
+Run::timing(): int                       // hrtime(true) while this request is profiled, else 0; ask it before mark()
 ```
 
-`/profiling/replay` (debug only) runs a GET page again and plays its steps in slow motion, `?url=/posts` fills it in,
-`?record=<file>` plays a recorded one. Works with recording off: a request carrying `X-Profile-Run: <16 hex>` is
+Stages: boot, middleware, route, controller, view (partial inside it, compile), connect, schema, query, session, cache, http,
+mail, analyzer, deferred, finish. A stage of your own shows as a step and counts under the controller. A query's `more`
+is db, rows, from (`file:line`), error. The collector gets ($stage, $ns, $detail, $more, $ended); inner steps come before the outer.
+
+`/profiling/replay` (debug only) runs a GET page again and shows who took its time, every step, every query (sent, came back,
+rows, asked from) and what it answered; `?url=/posts` fills it in, `?record=<file>` opens a recorded one. Works with recording off: a request carrying `X-Profile-Run: <16 hex>` is
 recorded under `analysis/profiling/runs/` and `GET /profiling/replay/{id}` returns it as JSON once - usable from curl to
-see one request's stages and queries. Not under a long-running worker, which records nothing.
+see one request's `parts`, `steps` and `headers`. Not under a long-running worker, which records nothing.
 
 `/profiling/queries` reads what the query analyzer recorded, from either `queryStore`, grouped by
 fingerprint with the most total time first, plus each index suggestion once (small tables hidden until

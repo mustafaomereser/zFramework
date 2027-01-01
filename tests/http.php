@@ -88,8 +88,36 @@ test('the tools answer, and Replay hands over the record of the request it asked
     truthy(in_array('controller', $stages, true) && in_array('view', $stages, true), implode(',', $stages));
     foreach ($record['events'] as [$stage, $start, $length]) truthy($start + $length <= $record['total_ms'] + 1, "$stage ends inside the request");
 
+
+    # Every millisecond once: the parts are the whole.
+    truthy(abs(array_sum($record['parts']) - $record['total_ms']) < 0.1, array_sum($record['parts']) . " of $record[total_ms] ms");
+    $named = array_column($record['steps'], 5);
+    truthy(in_array('bootstrap.php', $named, true) && in_array('App\\Middlewares\\Language', $named, true), 'boot is told step by step');
+    foreach ($record['steps'] as [$stage, , , , $depth]) if ($stage === 'view') same(1, $depth, 'the view is inside the controller');
+
     contains('"waiting":true', $request("/profiling/replay/$id")[2], 'handed over once');
     falsy(str_contains($request('/profiling/replay/..%2f..%2fcomposer')[2], 'require'), 'an id is never a path');
+});
+
+test('a controller that ends in a redirect is measured, and its cookies are not told', function () use ($request) {
+    if (!is_dir(BASE_PATH . '/modules/Profiling')) skip('the tool is deleted');
+
+    $id = bin2hex(random_bytes(8));
+    [$code, $head] = $request('/language/tr', null, ["X-Profile-Run: $id"]);
+    same(302, $code);
+    for ($i = 0; $i < 10 && !isset($record['url']); $i++) {
+        usleep(30_000);
+        $record = json_decode($request("/profiling/replay/$id")[2], true);
+    }
+    if (isset($record['waiting']) && PHP_OS_FAMILY !== 'Windows') skip('a worker records nothing');
+
+    truthy(in_array('controller', array_column($record['events'], 0), true));
+    $told = implode("\n", $record['headers']);
+    contains('Location:', $told);
+    preg_match('/^Set-Cookie: ([^=]+)=([^;]{8,})/mi', $head, $cookie);
+    truthy($cookie, 'it sets one');
+    contains("$cookie[1]=...", $told);
+    falsy(str_contains($told, $cookie[2]));
 });
 
 test('a menu entry says which module it comes from', function () use ($request) {

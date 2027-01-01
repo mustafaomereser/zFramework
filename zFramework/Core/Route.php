@@ -787,18 +787,20 @@ class Route
             self::$calledRoute['parameters'][$name] = new $dependence;
         }
 
-        # Timed only while something is profiling; otherwise this is one
-        # comparison. Covers the controller and anything it renders, so the view
-        # stage reported separately is a part of this, not extra to it.
-        # class_exists(..., false) does not autoload: with nothing profiling,
-        # asking would be the only reason to compile Profiler.php. A profiled
-        # request has it loaded already - the recorder calls Profiler::listen()
-        # from the module callback, before any route is matched.
-        $started = class_exists(\zFramework\Core\Profiler::class, false) && \zFramework\Core\Profiler::active() ? hrtime(true) : 0;
+        # Covers the controller and anything it renders, so the view stage reported
+        # separately is a part of this, not extra to it. In a finally: redirect() and
+        # abort() leave by throwing.
+        $started = \zFramework\Run::timing();
+        if ($started) Profiler::lap('route', 'controller made, its arguments resolved');
 
-        echo call_user_func_array($callback, self::$calledRoute['parameters']);
-
-        if ($started) \zFramework\Core\Profiler::mark('controller', hrtime(true) - $started);
+        try {
+            echo call_user_func_array($callback, self::$calledRoute['parameters']);
+        } finally {
+            if ($started) {
+                Profiler::mark('controller', hrtime(true) - $started);
+                Profiler::lap();
+            }
+        }
     }
 
     #region Groups

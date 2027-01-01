@@ -48,7 +48,8 @@ class Session
             return;
         }
 
-        $new = session_status() === PHP_SESSION_NONE && !isset($_COOKIE[session_name()]) && !defined('ZF_WORKER');
+        $timing = self::timing();
+        $new    = session_status() === PHP_SESSION_NONE && !isset($_COOKIE[session_name()]) && !defined('ZF_WORKER');
 
         if (session_status() === PHP_SESSION_NONE) {
             # PHP's session module sends its own Cache-Control and a 1981 Expires
@@ -63,11 +64,20 @@ class Session
         self::$cache = $_SESSION ?? [];
         if ($new && session_status() === PHP_SESSION_ACTIVE) self::$held = self::$cache;
         else session_write_close();
+        if ($timing) \zFramework\Core\Profiler::mark('session', hrtime(true) - $timing, 'read');
 
         if (!self::$flushRegistered) {
             self::$flushRegistered = true;
             register_shutdown_function([self::class, 'flush']);
         }
+    }
+
+    /**
+     * Run::timing() for a class that is also used without the framework around it.
+     */
+    private static function timing(): int
+    {
+        return class_exists(\zFramework\Core\Profiler::class, false) && \zFramework\Core\Profiler::active() ? hrtime(true) : 0;
     }
 
     /**
@@ -99,10 +109,12 @@ class Session
     public static function flush(): void
     {
         if (self::$cache === null) return;
+        $timing = self::timing();
         if (!self::$dirty) {
             if (self::$held !== null) {
                 self::reopen();
                 session_write_close();
+                if ($timing) \zFramework\Core\Profiler::mark('session', hrtime(true) - $timing, 'written');
             }
             return;
         }
@@ -117,6 +129,7 @@ class Session
         self::merge();
         self::$dirty = false;
         session_write_close();
+        if ($timing) \zFramework\Core\Profiler::mark('session', hrtime(true) - $timing, 'written');
     }
 
     /**

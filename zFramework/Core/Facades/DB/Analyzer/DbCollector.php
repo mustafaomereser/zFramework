@@ -137,7 +137,7 @@ class DbCollector
      * The application's line that asked, `path/file.php:12`. For a relation called on a
      * row that is where the row was, not the model's method: the loop is what to look at.
      */
-    private static function source(): ?string
+    public static function source(): ?string
     {
         $root  = str_replace('\\', '/', BASE_PATH) . '/';
         $trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);

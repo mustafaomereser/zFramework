@@ -320,11 +320,10 @@ class View
         # Outside a request nothing has configured the engine yet; see Run::bootViews().
         if (!self::$config) \zFramework\Run::bootViews();
 
-        # Views nest - a layout renders a page, pagination renders its own view -
-        # so only the outermost call is timed. Timing each would report the same
-        # milliseconds several times over.
-        # Not loaded means nothing is profiling; see the same guard in Route::call().
-        $timing = class_exists(\zFramework\Core\Profiler::class, false) && \zFramework\Core\Profiler::active() && self::$depth === 0 ? hrtime(true) : 0;
+        # Views nest - a layout renders a page, pagination renders its own view - so
+        # only the outermost is a 'view'. The ones inside are 'partial': added up with
+        # it they would report the same milliseconds several times over.
+        $timing = \zFramework\Run::timing();
         self::$depth++;
 
         try {
@@ -398,6 +397,7 @@ class View
         }
 
         if (!$result) {
+            $started  = $timing ? hrtime(true) : 0;
             $result   = self::compile($view_name, $data);
             $compiled = $result['compiled'];
             $data     = $result['data'];
@@ -412,6 +412,8 @@ class View
             # two files written for every 404 of a bot fill the opcache with their old copies.
             if ($caching && !self::$hasDynamicExtends && $compiled !== '' && !array_filter(self::$compiledFiles, fn($file) => !is_file($file))) $cache = self::saveCache($view_name, $compiled);
 
+            if ($started) Profiler::mark('compile', hrtime(true) - $started, $view_name);
+
             # Pushed before and popped only after a clean return: a throw leaves it
             # standing for the error page to read, and the request state clears it.
             self::$evaluating[] = $compiled;
@@ -424,7 +426,7 @@ class View
             array_pop(self::$evaluating);
         }
 
-        if ($timing) \zFramework\Core\Profiler::mark('view', hrtime(true) - $timing);
+        if ($timing) Profiler::mark(self::$depth > 1 ? 'partial' : 'view', hrtime(true) - $timing, $view_name);
 
         return $output;
     }

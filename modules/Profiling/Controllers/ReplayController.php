@@ -9,7 +9,7 @@ use zFramework\Core\Facades\Config;
 use zFramework\Core\Facades\Response;
 
 /**
- * Runs a request again and plays it back slowly enough to watch.
+ * Runs a request again: what it answered, and where every millisecond of it went.
  *
  * The page sends the request itself, as the visitor looking at it, with an id in the
  * X-Profile-Run header; Recorder keeps that one under the id and result() hands it over.
@@ -39,7 +39,7 @@ class ReplayController extends Controller
             'tab'     => 'replay',
             'locked'  => false,
             'url'     => is_string($url) ? $url : '/',
-            'record'  => $chosen,
+            'record'  => $chosen ? $chosen + Recorder::breakdown($chosen) : null,
             'medians' => $medians,
         ]);
     }
@@ -52,6 +52,6 @@ class ReplayController extends Controller
     {
         $record = Config::debug() ? Recorder::takeRun((string) $id) : null;
 
-        return Response::json($record ?? ['waiting' => true]);
+        return Response::json($record ? $record + Recorder::breakdown($record) : ['waiting' => true]);
     }
 }
