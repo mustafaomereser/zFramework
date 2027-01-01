@@ -728,6 +728,11 @@ request loads, the modules' `info.php` and the provider list, in one. Optional; 
 removes it. It compares `/`, a missing page and the given urls with and without it, and removes it if
 one differs. `App/`, routes and config are not in it. The CLI, cron and workers do not use it.
 
+**Build or app server: the environment decides, never both.** Shared hosting, or a server that stays with
+PHP-FPM: build. A VPS, VDS or own Linux server: php-application-server (README §20.1) and no build; it loads the
+framework once and never reads the build. Four cores, rows from MySQL: FPM 4,900 requests/s, FPM + build 5,200,
+app server 7,500.
+
 - With debug on a stale one is passed over. **With debug off nothing checks**: changing `zFramework/`,
   a module's `info.php`, or the set of modules or providers then has no effect until it is taken again.
   If a change there "does nothing", look for a build first.
@@ -735,7 +740,9 @@ one differs. `App/`, routes and config are not in it. The CLI, cron and workers 
 - Do not edit the build, and do not commit it.
 
 **Suggesting it.** When a piece of work is finished and the project is on its way to visitors,
-mention it once, in a sentence, even if no build was ever taken there. Do not press.
+mention it once, in a sentence, even if no build was ever taken there. Do not press. **Not where the project
+runs under php-application-server or RoadRunner**: there it does nothing. If you do not know where it will run, ask
+that first; `server.json` ships with every project and says nothing about it.
 
 - "Always take it": from then on take it yourself when the work is finished, as the last step.
 - "No": do not bring it up again in that project.

@@ -3082,6 +3082,21 @@ php terminal build where 1234      # the source file and line of a line in it
 php terminal build clear           # remove it
 ```
 
+**Build or app server?** Both save the boot of the framework, so a project uses one of them. Where it runs decides:
+
+| Where | Use |
+|---|---|
+| Shared hosting, or any server that stays with PHP-FPM | `php terminal build` |
+| A VPS, VDS or server of your own with Linux | [php-application-server](#201-php-application-server) (§20.1), and no build |
+
+The application server loads the framework once and never reads the build; taking one there changes nothing. Version
+3.6.0 on four cores that nginx and MySQL share, requests/s:
+
+| | PHP-FPM | PHP-FPM + build | php-application-server |
+|---|---|---|---|
+| Empty page | 14,200 | 17,400 | 53,300 |
+| Lists and single rows from MySQL | 4,900 | 5,200 | 7,500 |
+
 Optional. It puts the framework files every request loads into one file: the core of a page,
 `modules/*/info.php` and the list of `App/Providers`. Nothing else changes: `App/`, routes, config
 and the database classes are read as before, and deleting the file takes you back. The framework's
@@ -3099,7 +3114,7 @@ If one differs, the build is removed.
 - `update` removes it, and says to take a new one.
 - An error inside it is reported with the source file and line. PHP's own warnings name the build;
   `build where` translates those.
-- The terminal, cron scripts and RoadRunner workers do not use it.
+- The terminal, cron scripts and long-running workers (php-application-server, RoadRunner) do not use it.
 
 ---
 
@@ -3899,7 +3914,8 @@ to almost nobody.
       somewhere central instead of on each machine's disk
 - [ ] `php terminal route cache` run by the deploy script, after the new code is
       in place
-- [ ] if you use `php terminal build` (§14.6): run there too, before FPM is reloaded
+- [ ] on your own Linux server: php-application-server (§20.1), `php terminal run server reload` after a deploy
+- [ ] with PHP-FPM, as on shared hosting: `php terminal build` (§14.6), if you use it, before FPM is reloaded
 - [ ] `php terminal db migrate` run before the new code goes live
 
 ---
