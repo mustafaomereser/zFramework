@@ -1,388 +1,182 @@
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="light">
+<html lang="en">
 
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hookshot</title>
-
-    <link rel="stylesheet" href="https://pro.fontawesome.com/releases/v5.15.4/css/all.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="/hookshot/assets/hookshot-css" />
-
+    <script>document.documentElement.dataset.theme = localStorage.getItem('zf-tool-theme') || 'dark';</script>
+    <link rel="stylesheet" href="<?= route('hookshot.asset', ['asset' => 'hookshot-css']) ?>">
 </head>
 
-<body>
-    <div class="d-flex w-100" main-container>
-        <div class="col-4 h-100" style="overflow-y: auto">
-            <div class="px-2">
-                <!-- TOOLBAR -->
-                <div>
-                    <h3>Routes</h3>
-                </div>
-                <div class="ra-toolbar">
-                    <div class="ra-search-wrap">
-                        <i class="fas fa-search"></i>
-                        <input type="text" class="ra-search" id="raSearch" placeholder="Search by URL or key...">
-                    </div>
-                    <div class="ra-filters">
-                        <button class="ra-filter-btn ra-active" data-method="ALL">ALL</button>
-                        <button class="ra-filter-btn" data-method="ANY">ANY</button>
-                        <button class="ra-filter-btn" data-method="GET">GET</button>
-                        <button class="ra-filter-btn" data-method="POST">POST</button>
-                        <button class="ra-filter-btn" data-method="PUT">PUT</button>
-                        <button class="ra-filter-btn" data-method="PATCH">PATCH</button>
-                        <button class="ra-filter-btn" data-method="DELETE">DELETE</button>
-                    </div>
-                </div>
-
-                <!-- META BAR -->
-                <div class="ra-meta">
-                    <div class="ra-count">Showing <strong id="raVisibleCount">0</strong> of <strong id="raTotalCount">0</strong> routes</div>
-                    <div class="ra-actions">
-                        <button class="ra-action-btn" id="raExpandAll">Expand All</button>
-                        <button class="ra-action-btn" id="raCollapseAll">Collapse All</button>
-                    </div>
-                </div>
-
-                <!-- ACCORDION — nested prefix tree -->
-                <div id="routeAccordion">
-                    <?php
-                    // Build a prefix tree
-                    // Each route's prefix is split by '/' to create nesting
-                    // Structure: tree[segment][segment]... = ['__routes' => [...]]
-                    function buildPrefixTree(array $routes): array
-                    {
-                        $tree = [];
-                        foreach ($routes as $key => $route) {
-                            $prefix = trim(@$route['groups']['pre'] ?? '', '/');
-                            if (strstr($prefix, 'hookshot')) continue;
-                            $segments = $prefix !== '' ? explode('/', $prefix) : [''];
-                            $node = &$tree;
-                            foreach ($segments as $seg) {
-                                if (!isset($node[$seg])) $node[$seg] = [];
-                                $node = &$node[$seg];
-                            }
-                            $node['__routes'][] = ['key' => $key, 'route' => $route];
-                            unset($node);
-                        }
-                        return $tree;
-                    }
-
-                    function renderPrefixTree(array $tree, int $depth = 0, string $pathSoFar = ''): void
-                    {
-                        if (!empty($tree['__routes'])) foreach ($tree['__routes'] as $entry) renderRouteItem($entry['key'], $entry['route']);
-
-                        foreach ($tree as $segment => $subtree) {
-                            if ($segment === '__routes') continue;
-                            $fullPath   = $pathSoFar !== '' ? $pathSoFar . '/' . $segment : $segment;
-                            $routeCount = countRoutesInTree($subtree);
-                            // Start open by default
-                            echo '<div class="ra-folder ra-folder-open" data-path="' . htmlspecialchars($fullPath) . '">';
-                            echo '<div class="ra-folder-header">';
-                            echo    '<i class="fas fa-chevron-right ra-folder-chevron" style="transform:rotate(90deg)"></i>';
-                            echo    '<i class="fas fa-folder ra-folder-icon-closed" style="display:none"></i>';
-                            echo    '<i class="fas fa-folder-open ra-folder-icon-open"></i>';
-                            echo    '<span class="ra-folder-name">' . htmlspecialchars($segment) . '</span>';
-                            echo    '<span class="ra-folder-path">/' . htmlspecialchars($fullPath) . '</span>';
-                            echo    '<kbd class="ra-folder-count">' . $routeCount . '</kbd>';
-                            echo '</div>';
-                            echo '<div class="ra-folder-body">';
-                            echo    '<div class="ra-meta">';
-                            echo        '<div class="ra-count">Has <strong>' . $routeCount . '</strong> routes</div>';
-                            echo        '<div class="ra-actions">';
-                            echo           '<button class="ra-action-btn" expand-all-items>Expand All</button>';
-                            echo           '<button class="ra-action-btn" ra-collapse-all-items>Collapse All</button>';
-                            echo        '</div>';
-                            echo     '</div>';
-                            renderPrefixTree($subtree, $depth + 1, $fullPath);
-                            echo   '</div>';
-                            echo '</div>';
-                        }
-                    }
-
-                    function countRoutesInTree(array $tree): int
-                    {
-                        $count = count($tree['__routes'] ?? []);
-                        foreach ($tree as $k => $v) if ($k !== '__routes' && is_array($v)) $count += countRoutesInTree($v);
-                        return $count;
-                    }
-
-                    function renderRouteItem(string $key, array $route): void
-                    {
-                        $method      = strtoupper($route['method'] ?: 'ANY');
-                        $url         = $route['url'] ? "/" . ltrim(rtrim($route['url'], '/'), '/') : '#';
-                        $methodClass = 'm-' . strtolower($method);
-                        $csrfNeeded  = ($method !== 'GET' && !@$route['groups']['no-csrf']) ? 'Yes' : 'No';
-                        $prefix_val  = @$route['groups']['pre'] ?? 'None';
-                        $params      = json_encode($route['parameters'] ?? [], JSON_PRETTY_PRINT);
-                        $middlewares = json_encode($route['groups']['middlewares'][0] ?? [], JSON_PRETTY_PRINT);
-                        $httpMethod  = in_array($method, ['GET', 'POST', 'ANY']) ? $method : 'POST';
-                        $needsMethodField = !in_array($method, ['GET', 'POST', 'ANY']);
-                    ?>
-                        <div class="ra-item"
-                            data-method="<?= htmlspecialchars($method) ?>"
-                            data-search="<?= htmlspecialchars(strtolower($url . ' ' . $key)) ?>">
-                            <div class="ra-header">
-                                <button class="ra-toggle" type="button">
-                                    <i class="fas fa-chevron-right ra-chevron"></i>
-                                    <span class="ra-method <?= $methodClass ?>"><?= $method ?></span>
-                                    <div class="ra-url-wrap">
-                                        <span class="ra-url"><?= htmlspecialchars($url) ?></span>
-                                        <span class="ra-key"><?= htmlspecialchars($key) ?></span>
-                                    </div>
-                                </button>
-                                <div class="ra-header-actions">
-                                    <button class="ra-copy-btn" type="button" data-url-copy="<?= htmlspecialchars($url) ?>">
-                                        <i class="fas fa-copy"></i> Copy
-                                    </button>
-                                    <button class="ra-try-btn testRouteBtn" type="button"
-                                        data-method="<?= htmlspecialchars($httpMethod) ?>"
-                                        data-real-method="<?= htmlspecialchars($method) ?>"
-                                        data-needs-method-field="<?= $needsMethodField ? '1' : '0' ?>"
-                                        data-url="<?= htmlspecialchars($url) ?>">
-                                        <i class="fas fa-terminal"></i> Try it
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div class="ra-body">
-                                <div class="ra-body-grid">
-                                    <div class="ra-field">
-                                        <div class="ra-field-label">CSRF Token</div>
-                                        <div class="ra-field-val <?= $csrfNeeded === 'Yes' ? 'csrf-yes' : 'csrf-no' ?>"><?= $csrfNeeded ?></div>
-                                    </div>
-                                    <div class="ra-field">
-                                        <div class="ra-field-label">Prefix</div>
-                                        <div class="ra-field-val highlight"><?= htmlspecialchars($prefix_val) ?></div>
-                                    </div>
-                                    <div class="ra-field">
-                                        <div class="ra-field-label">Parameters</div>
-                                        <pre class="ra-field-val"><?= htmlspecialchars($params) ?></pre>
-                                    </div>
-                                    <div class="ra-field">
-                                        <div class="ra-field-label">Middlewares</div>
-                                        <pre class="ra-field-val"><?= htmlspecialchars($middlewares) ?></pre>
-                                    </div>
-                                    <?php if ($needsMethodField): ?>
-                                        <div class="ra-field ra-field--info">
-                                            <div class="ra-field-label">HTTP Spoofing</div>
-                                            <div class="ra-field-val">POST + <code>_method=<?= $method ?></code></div>
-                                        </div>
-                                    <?php endif ?>
-                                </div>
-                            </div>
-                        </div>
-                    <?php
-                    }
-
-                    $tree = buildPrefixTree(\zFramework\Core\Route::$routes);
-                    $totalRoutes = count(\zFramework\Core\Route::$routes);
-                    renderPrefixTree($tree);
-                    ?>
-                </div>
-
-                <div class="ra-empty" id="raEmpty">
-                    <i class="fas fa-route fa-2x mb-2 d-block"></i>
-                    No routes match your search.
-                </div>
-            </div>
+<body data-pane="routes">
+<?php
+$list = function (array $folder) use (&$list) {
+    foreach ($folder['folders'] as $inner) : ?>
+        <div class="folder" data-path="<?= e($inner['path']) ?>">
+            <button type="button" class="folder-head" aria-expanded="true"><i class="chev"></i><span><?= e($inner['path']) ?></span><small><?= $inner['count'] ?></small></button>
+            <div class="folder-body"><?php $list($inner) ?></div>
         </div>
-        <div class="col-8">
-            <div class="hookshot position-sticky top-0 h-100" id="hookshot">
-                <div class="row h-100 w-100">
-                    <div class="col-8">
-                        <div class="row g-2 mb-3">
-                            <div class="col-md-2">
-                                <select id="method" class="form-select method-any" disabled>
-                                    <option>ANY</option>
-                                    <option>GET</option>
-                                    <option>POST</option>
-                                    <option>PUT</option>
-                                    <option>PATCH</option>
-                                    <option>DELETE</option>
-                                </select>
-                            </div>
-                            <div class="col-md-8">
-                                <div id="urlWrapper" class="form-control d-flex flex-wrap align-items-center" style="min-height:38px; gap:5px;"></div>
-                                <input type="hidden" id="url">
-                            </div>
-                            <div class="col-md-2">
-                                <button id="sendBtn" class="btn btn-success w-100">
-                                    <span class="hs-spinner"></span>
-                                    <span class="hs-label">Send</span>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="row align-items-center mb-2">
-                            <div class="col-6">
-                                <div class="d-flex align-items-center gap-2">
-                                    <label for="request-type-xmlhttprequest" class="hs-env-hint">
-                                        <input type="radio" name="request_type" class="form-check-input" id="request-type-xmlhttprequest" value="xmlhttprequest" style="background-color: var(--bg-input)"> XmlHttpRequest
-                                    </label>
-                                    <label for="request-type-fetch" class="hs-env-hint">
-                                        <input type="radio" name="request_type" class="form-check-input" id="request-type-fetch" value="fetch" style="background-color: var(--bg-input)"> Fetch
-                                    </label>
-                                </div>
-                            </div>
-                            <div class="col-6 text-end">
-                                <div id="shortcutHint">
-                                    <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to send
-                                </div>
-                            </div>
-                        </div>
-                        <ul class="nav nav-pills mb-3 small fw-semibold gap-2" role="tablist">
-                            <li class="nav-item"><button class="nav-link active px-3 py-1" data-bs-toggle="tab" data-bs-target="#paramsTab">Params <span class="tab-count" id="paramsCount" style="display:none"></span></button></li>
-                            <li class="nav-item"><button class="nav-link px-3 py-1" data-bs-toggle="tab" data-bs-target="#headersTab">Headers <span class="tab-count" id="headersCount" style="display:none"></span></button></li>
-                            <li class="nav-item"><button class="nav-link px-3 py-1" data-bs-toggle="tab" data-bs-target="#authTab">Auth <span class="tab-badge" id="authBadge" style="display:none"></span></button></li>
-                            <li class="nav-item"><button class="nav-link px-3 py-1" data-bs-toggle="tab" data-bs-target="#bodyTab">Body <span class="tab-badge" id="bodyBadge" style="display:none"></span></button></li>
-                        </ul>
-                        <div class="tab-content mb-3">
-                            <div class="tab-pane fade show active" id="paramsTab">
-                                <div class="card border-0 shadow-sm">
-                                    <div class="card-body p-3">
-                                        <div id="queryContainer"></div>
-                                        <button type="button" class="btn btn-sm btn-light rounded js-add-kv" data-target="queryContainer" data-count="paramsCount">+ Add Param</button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="tab-pane fade" id="headersTab">
-                                <div class="card border-0 shadow-sm">
-                                    <div class="card-body p-3">
-                                        <div id="headersContainer"></div>
-                                        <button type="button" class="btn btn-sm btn-light rounded js-add-kv" data-target="headersContainer" data-count="headersCount">+ Add Header</button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="tab-pane fade" id="authTab">
-                                <div class="card border-0 shadow-sm">
-                                    <div class="card-body p-3">
-                                        <label for="authType">Auth Type</label>
-                                        <select id="authType" class="form-select form-select-sm">
-                                            <option value="">No Auth</option>
-                                            <option value="basic">Basic Auth</option>
-                                            <option value="bearer">Bearer Token</option>
-                                        </select>
-                                        <div id="basicAuthFields" class="mt-3" style="display:none">
-                                            <label for="authUser">Username</label>
-                                            <input type="text" id="authUser" class="form-control form-control-sm mb-2" placeholder="username">
-                                            <label for="authPass">Password</label>
-                                            <input type="password" id="authPass" class="form-control form-control-sm" placeholder="••••••••">
-                                        </div>
-                                        <div id="bearerAuthField" class="mt-3" style="display:none">
-                                            <label for="authToken">Token</label>
-                                            <input type="text" id="authToken" class="form-control form-control-sm" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="tab-pane fade" id="bodyTab">
-                                <div class="card border-0 shadow-sm">
-                                    <div class="card-body p-3">
-                                        <label for="bodyType">Body Type</label>
-                                        <select id="bodyType" class="form-select form-select-sm">
-                                            <option value="">None</option>
-                                            <option value="json">JSON</option>
-                                            <option value="form-urlencoded">Form URL Encoded</option>
-                                            <option value="form-data">Form Data (multipart)</option>
-                                            <option value="raw">Raw Text</option>
-                                            <option value="xml">XML</option>
-                                        </select>
-                                        <div id="bodyJson" class="body-section mt-3" style="display:none">
-                                            <label>JSON Body</label>
-                                            <textarea id="bodyJsonInput" class="form-control form-control-sm" rows="7" placeholder='{"key": "value"}'></textarea>
-                                        </div>
-                                        <div id="bodyFormUrlencoded" class="body-section mt-3" style="display:none">
-                                            <label>Fields</label>
-                                            <div id="bodyUrlencodedContainer"></div>
-                                            <button type="button" class="btn btn-sm btn-light rounded js-add-kv" data-target="bodyUrlencodedContainer" data-count="">+ Add Field</button>
-                                        </div>
-                                        <div id="bodyFormData" class="body-section mt-3" style="display:none">
-                                            <label>Fields</label>
-                                            <div id="bodyFormDataContainer"></div>
-                                            <div class="d-flex gap-2 mt-2">
-                                                <button type="button" class="btn btn-sm btn-light rounded js-add-kv" data-target="bodyFormDataContainer" data-count="">+ Add Field</button>
-                                                <button type="button" class="btn btn-sm btn-light rounded js-add-file" data-target="bodyFormDataContainer">+ Add File</button>
-                                            </div>
-                                        </div>
-                                        <div id="bodyRaw" class="body-section mt-3" style="display:none">
-                                            <label id="bodyRawLabel">Raw Body</label>
-                                            <textarea id="bodyRawInput" class="form-control form-control-sm" rows="7" placeholder="Plain text or XML..." data-xml-placeholder="&lt;?xml version=&quot;1.0&quot;?&gt;&#10;&lt;root&gt;&#10;  &lt;item&gt;value&lt;/item&gt;&#10;&lt;/root&gt;"></textarea>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div response-content>
-                            <div id="responseInfoBar">
-                                <div class="response-meta">
-                                    <span>Status: <span id="statusBadge" class="badge"></span></span>
-                                    <span id="responseTime"></span>
-                                    <span id="responseSize"></span>
-                                </div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <div class="response-view-toggle">
-                                        <button id="viewPretty" class="active">Pretty</button>
-                                        <button id="viewRaw">Raw</button>
-                                    </div>
-                                    <button id="copyBtn" style="display: none">⎘ Copy</button>
-                                    <button id="resultFullscreenBtn" class="btn" style="display: none">⤢ Fullscreen</button>
-                                </div>
-                            </div>
-                            <div class="hs-response-wrap">
-                                <iframe id="htmlFrame" style="width:100%;height:100%;border:none;display:none;"></iframe>
-                                <pre id="jsonOutput" style="display:none;"></pre>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-4">
-                        <div class="hs-env-panel mb-4">
-                            <div class="hs-env-header">
-                                <span class="hs-sidebar-title">Environments</span>
-                                <button class="hs-env-add-btn js-add-env" title="New environment">+</button>
-                            </div>
-                            <div id="envActiveStrip" class="hs-env-active-strip mb-2"></div>
-                            <div id="envTabs" class="hs-env-tabs"></div>
-                            <div id="envVarsWrap" class="mt-2">
-                                <div id="envVarsContainer"></div>
-                                <div class="d-flex gap-2 mt-2">
-                                    <button type="button" class="btn btn-sm btn-light rounded flex-grow-1 js-add-env-var">+ Add Variable</button>
-                                </div>
-                                <div class="hs-env-hint mt-2">Use <code>{name}</code> in any field — URL, params, headers, auth, body.</div>
-                            </div>
-                            <div class="mt-2">
-                                <span class="hs-sidebar-title">Constants</span>
-                                <div id="envConstants" class="hs-env-tabs"></div>
-                            </div>
-                        </div>
-                        <div class="row align-items-center mb-2">
-                            <div class="col-6">
-                                <div class="hs-sidebar-title mb-0">History</div>
-                            </div>
-                            <div class="col-6 text-end">
-                                <span style="color:var(--danger);font-size:11px;cursor:pointer" class="js-clear-history">Clear History</span>
-                            </div>
-                        </div>
-                        <ul id="historyList" class="list-group small"></ul>
+    <?php endforeach;
+    foreach ($folder['routes'] as $route) :
+        $shared = $folder['path'] !== '' && str_starts_with($route['url'], $folder['path']) ? $folder['path'] : ''; ?>
+        <div class="route" data-method="<?= e($route['method']) ?>" data-search="<?= e(strtolower($route['url'] . ' ' . $route['name'])) ?>">
+            <button type="button" class="pick testRouteBtn" title="<?= e($route['url']) ?>" data-method="<?= $route['spoofed'] ? 'POST' : e($route['method']) ?>" data-real-method="<?= e($route['method']) ?>" data-needs-method-field="<?= (int) $route['spoofed'] ?>" data-csrf="<?= (int) $route['csrf'] ?>" data-url="<?= e($route['url']) ?>">
+                <b class="m <?= e(strtolower($route['method'])) ?>"><?= e($route['method'] === 'DELETE' ? 'DEL' : $route['method']) ?></b>
+                <span class="path"><?php if ($shared !== '') : ?><i><?= e($shared) ?></i><?php endif ?><?= e(substr($route['url'], strlen($shared))) ?></span>
+            </button>
+            <button type="button" class="more" aria-expanded="false" aria-label="About this route">⋯</button>
+            <dl hidden>
+                <dt>Name</dt><dd><?= e($route['name']) ?></dd>
+                <dt>CSRF token</dt><dd><?= $route['csrf'] ? 'needed, added for you' : 'not needed' ?></dd>
+                <?php if ($route['spoofed']) : ?><dt>Sent as</dt><dd>POST with _method=<?= e($route['method']) ?></dd><?php endif ?>
+                <dt>Middlewares</dt><dd><?= $route['middlewares'] ? implode('<br>', array_map('e', $route['middlewares'])) : 'none' ?></dd>
+                <dt></dt><dd><button type="button" class="link" data-url-copy="<?= e($route['url']) ?>">Copy address</button></dd>
+            </dl>
+        </div>
+    <?php endforeach;
+};
+?>
+    <header class="top">
+        <b class="brand"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 2v10a4.5 4.5 0 0 1-9 0l3.5 2.5M10.5 2h5" /></svg>Hookshot</b>
+        <nav class="panes" aria-label="Show">
+            <button type="button" data-pane="routes">Routes</button>
+            <button type="button" data-pane="request">Request</button>
+            <button type="button" data-pane="response">Response</button>
+        </nav>
+        <div class="end">
+            <button type="button" data-side="env" aria-expanded="false"><i class="dot"></i><span id="envName"></span></button>
+            <button type="button" data-side="history" aria-expanded="false">History</button>
+            <button type="button" class="ghost" id="theme" aria-label="Light or dark">◐</button>
+        </div>
+    </header>
+
+    <div class="work">
+        <aside class="routes" aria-label="Routes">
+            <div class="find">
+                <input type="search" id="raSearch" placeholder="Find a route" aria-label="Find a route" spellcheck="false" autocomplete="off">
+                <kbd>/</kbd>
+                <div class="methods" role="group" aria-label="Method">
+                    <?php foreach (['ALL', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'ANY'] as $method) : ?><button type="button" class="ra-filter-btn m <?= strtolower($method) ?>" data-method="<?= $method ?>" aria-pressed="<?= $method === 'ALL' ? 'true' : 'false' ?>"><?= $method === 'DELETE' ? 'DEL' : $method ?></button><?php endforeach ?>
+                </div>
+                <p><span id="raVisibleCount"><?= $tree['count'] ?></span> of <?= $tree['count'] ?> routes <button type="button" class="link" id="raFold">Close all</button></p>
+            </div>
+            <div class="tree"><?php $list($tree) ?><p id="raEmpty" class="empty" hidden>No route matches.</p></div>
+        </aside>
+
+        <div class="tester" id="hookshot">
+            <section class="request" aria-label="Request">
+                <div class="address">
+                    <select id="method" aria-label="Method" disabled>
+                        <?php foreach (['ANY', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as $method) : ?><option><?= $method ?></option><?php endforeach ?>
+                    </select>
+                    <div id="urlWrapper"></div>
+                    <input type="hidden" id="url">
+                    <button type="button" id="sendBtn" class="main" title="Ctrl + Enter"><span>Send</span></button>
+                </div>
+
+                <div class="tabs" role="tablist">
+                    <button type="button" role="tab" aria-selected="true" data-tab="paramsTab">Params <small id="paramsCount" hidden></small></button>
+                    <button type="button" role="tab" aria-selected="false" data-tab="headersTab">Headers <small id="headersCount" hidden></small></button>
+                    <button type="button" role="tab" aria-selected="false" data-tab="authTab">Auth <small id="authBadge" hidden></small></button>
+                    <button type="button" role="tab" aria-selected="false" data-tab="bodyTab">Body <small id="bodyBadge" hidden></small></button>
+                    <div class="via" role="radiogroup" aria-label="Send with">
+                        <label title="A plain request"><input type="radio" name="request_type" value="fetch">fetch</label>
+                        <label title="Says X-Requested-With: XMLHttpRequest, so the application answers as to ajax"><input type="radio" name="request_type" value="xmlhttprequest">ajax</label>
                     </div>
                 </div>
-            </div>
+
+                <div id="paramsTab" class="tab">
+                    <div id="queryContainer"></div>
+                    <button type="button" class="link js-add-kv" data-target="queryContainer" data-count="paramsCount">+ Parameter</button>
+                </div>
+                <div id="headersTab" class="tab" hidden>
+                    <div id="headersContainer"></div>
+                    <button type="button" class="link js-add-kv" data-target="headersContainer" data-count="headersCount">+ Header</button>
+                </div>
+                <div id="authTab" class="tab" hidden>
+                    <label class="field"><span>Kind</span><select id="authType"><option value="">None</option><option value="basic">Basic</option><option value="bearer">Bearer token</option></select></label>
+                    <div id="basicAuthFields" hidden>
+                        <label class="field"><span>Username</span><input type="text" id="authUser" autocomplete="off"></label>
+                        <label class="field"><span>Password</span><input type="password" id="authPass" autocomplete="new-password"></label>
+                    </div>
+                    <div id="bearerAuthField" hidden>
+                        <label class="field"><span>Token</span><input type="text" id="authToken" autocomplete="off" placeholder="or {a_variable}"></label>
+                    </div>
+                </div>
+                <div id="bodyTab" class="tab" hidden>
+                    <p class="muted" id="noBody" hidden>A GET request carries no body.</p>
+                    <div id="hasBody">
+                        <label class="field"><span>Kind</span>
+                            <select id="bodyType">
+                                <option value="">None</option>
+                                <option value="json">JSON</option>
+                                <option value="form-data">Form, with files</option>
+                                <option value="form-urlencoded">Form, url encoded</option>
+                                <option value="raw">Plain text</option>
+                                <option value="xml">XML</option>
+                            </select>
+                        </label>
+                        <div id="bodyJson" class="body-section" hidden><textarea id="bodyJsonInput" rows="7" aria-label="JSON" spellcheck="false" placeholder='{"key": "value"}'></textarea></div>
+                        <div id="bodyFormUrlencoded" class="body-section" hidden>
+                            <div id="bodyUrlencodedContainer"></div>
+                            <button type="button" class="link js-add-kv" data-target="bodyUrlencodedContainer">+ Field</button>
+                        </div>
+                        <div id="bodyFormData" class="body-section" hidden>
+                            <div id="bodyFormDataContainer"></div>
+                            <button type="button" class="link js-add-kv" data-target="bodyFormDataContainer">+ Field</button>
+                            <button type="button" class="link js-add-file" data-target="bodyFormDataContainer">+ File</button>
+                        </div>
+                        <div id="bodyRaw" class="body-section" hidden><textarea id="bodyRawInput" rows="7" aria-label="Body" spellcheck="false"></textarea></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="response" aria-label="Response">
+                <div class="bar" id="responseInfoBar" hidden>
+                    <b id="statusBadge"></b><span id="responseTime"></span><span id="responseSize"></span>
+                    <div class="tabs end" role="tablist">
+                        <button type="button" role="tab" data-view="pretty" aria-selected="true">Preview</button>
+                        <button type="button" role="tab" data-view="raw" aria-selected="false">Raw</button>
+                        <button type="button" role="tab" data-view="headers" aria-selected="false">Headers</button>
+                    </div>
+                    <button type="button" id="copyBtn">Copy</button>
+                    <button type="button" id="fullBtn" aria-pressed="false">Full</button>
+                </div>
+                <div class="answer" id="answer">
+                    <div class="idle" id="idle">
+                        <p><b>Pick a route, then send it.</b></p>
+                        <p><kbd>Ctrl</kbd> <kbd>Enter</kbd> sends, <kbd>/</kbd> finds a route.</p>
+                    </div>
+                    <iframe id="htmlFrame" title="The page that came back" hidden></iframe>
+                    <pre id="jsonOutput" tabindex="0" hidden></pre>
+                </div>
+            </section>
+
+            <aside class="side" id="side" hidden>
+                <section data-of="env" aria-label="Variables">
+                    <header><h2>Variables</h2><button type="button" class="ghost js-close-side" aria-label="Close">✕</button></header>
+                    <p class="muted">Write <code>{name}</code> in any field: address, parameters, headers, auth, body. Or drag the braces there.</p>
+                    <div class="envs"><div id="envTabs"></div><button type="button" class="link js-add-env">+ Set</button></div>
+                    <p class="muted small">Double click a set to rename it, right click to delete it.</p>
+                    <div id="envVarsContainer"></div>
+                    <button type="button" class="link js-add-env-var">+ Variable</button>
+                    <h3>Always there</h3>
+                    <div id="envConstants"></div>
+                </section>
+                <section data-of="history" aria-label="History">
+                    <header><h2>History</h2><button type="button" class="link js-clear-history">Clear</button><button type="button" class="ghost js-close-side" aria-label="Close">✕</button></header>
+                    <ul id="historyList"></ul>
+                </section>
+            </aside>
         </div>
     </div>
 
-    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.8/dist/umd/popper.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="/hookshot/assets/hookshot-js"></script>
     <script>
-        $('[main-container]').css('height', window.innerHeight);
-
-        window._hsConstants = {
-            csrf: "<?= zFramework\Core\Csrf::get() ?>",
-            server: "<?= host() ?>",
-        };
+        window._hsConstants = <?= json_encode(['csrf' => zFramework\Core\Csrf::get(), 'server' => host()], JSON_HEX_TAG | JSON_UNESCAPED_SLASHES) ?>;
     </script>
+    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+    <script src="<?= route('hookshot.asset', ['asset' => 'hookshot-js']) ?>"></script>
 </body>
 
 </html>

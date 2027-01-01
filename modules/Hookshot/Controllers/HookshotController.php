@@ -2,6 +2,7 @@
 
 namespace modules\Hookshot\Controllers;
 
+use modules\Hookshot\Routes;
 use zFramework\Core\Abstracts\Controller;
 use zFramework\Core\Facades\Response;
 
@@ -22,7 +23,7 @@ class HookshotController extends Controller
      */
     public function index()
     {
-        return view('modules.Hookshot.views.index');
+        return view('modules.Hookshot.views.index', ['tree' => Routes::tree()]);
     }
 
     /** Asset | ANY: /assets/hookshot-css
