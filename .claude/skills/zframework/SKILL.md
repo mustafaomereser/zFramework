@@ -78,7 +78,7 @@ route/          web.php, api.php, dynamic/
 resource/       views/  (view('a.b') → resource/views/a/b.php), lang/{tr,en}/
 modules/        self-contained modules (own routes/models/migrations/views)
 public_html/    document root, assets/
-zFramework/     the framework core — touch ONLY to fix a framework bug
+zFramework/     the framework core — do not edit; a bug in it: "When the framework itself is wrong"
 cron/           standalone cron scripts; cron.php boots the framework for one job
 schedule/       scheduled tasks; read only by `php terminal schedule run`
 tests/          plain-PHP test files, run by `php terminal tests` (one process per file)
@@ -514,6 +514,37 @@ compares them.
   performance notes.
 
 Still no answer: `README.md` (107 KB, numbered sections) and the source under `zFramework/Core/`.
+
+## When the framework itself is wrong
+
+Something under `zFramework/` does not do what the README or this skill says, or the two are wrong
+themselves: tell the user, and **offer to open an issue** at
+<https://github.com/mustafaomereser/zFramework/issues>. An issue, not a pull request: what looks
+like a bug may be a decision, and that is the maintainer's call. Skip this when the user is the
+maintainer, working in the framework's own repository.
+
+Before you offer it:
+
+1. **Make sure it is the framework.** Reproduce it in a few lines without the application's code.
+   Most surprises are Laravel habits or a documented decision: check `references/conventions.md`.
+2. **See whether it is known or fixed**: search the issues, closed ones too, and the "Upgrading to"
+   notes in the README on GitHub. Fixed in a newer version: say so, and do not run the update (rule 10).
+
+Then show the user the finished text and **open it only after they say yes**, each time. With `gh`
+if it is installed and signed in, otherwise give them the text and the link. In it:
+
+- what was expected and what happened, and the few lines that show it
+- framework version (`FRAMEWORK_VERSION`), PHP version, operating system, FPM / `php -S` /
+  php-application-server, the database if it matters
+- the file and line, and the fix if you know it
+
+Issues are public. No application code, project or customer names, domains, paths, `.env` or
+`config/` values, tokens or personal data; never attach a file from `error_logs/` as it is.
+**A security hole does not go into an issue**: tell the user, and open at most one that asks
+for a private way to report it, without saying what it is.
+
+Offer once per bug; a no is a no. Meanwhile work around it in `App/`, not in the core: `php terminal
+update` replaces `zFramework/` and a fix made there is gone.
 
 ## What this framework does not do
 

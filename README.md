@@ -78,6 +78,10 @@ of you re-explaining it every session, or watching it hand-write a feature that 
 It is written off the source, so treat it as a second index into this README rather than a
 replacement for it.
 
+When the assistant finds a bug in the framework it offers to open an
+[issue](https://github.com/mustafaomereser/zFramework/issues): it shows you the text first, without anything from your
+project in it, and opens nothing before you agree.
+
 ---
 
 ## Table of Contents

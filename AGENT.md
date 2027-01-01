@@ -85,6 +85,14 @@ sessions that never load it, because these are the rules that keep getting broke
   it dropped that is still being read. The merge stops where it would have to guess, and that
   is exactly the part that needs someone who can read the code.
 
+## A bug in the framework
+
+- Offer the user to open an issue at <https://github.com/mustafaomereser/zFramework/issues>, not a pull
+  request. Reproduce it without the application's code and search the existing issues first.
+- Show the text and open it only after a yes. Issues are public: no application code, names, domains,
+  config values or personal data. A security hole is not described in one.
+- Work around it in `App/`; `update` replaces `zFramework/`. Details: the skill, "When the framework itself is wrong".
+
 ## General
 
 - Controllers `return view(...)`; they do not echo it.
