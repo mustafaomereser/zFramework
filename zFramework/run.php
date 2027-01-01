@@ -84,10 +84,11 @@ class Run
      * knowledge from being scattered across the framework.
      */
     private const REQUEST_STATE = [
+        # First: its jobs run now, and they see the request the others are about to clear.
+        \zFramework\Core\Facades\Defer::class,
         \zFramework\Core\Facades\Auth::class,
         \zFramework\Core\Facades\Cookie::class,
         \zFramework\Core\Facades\Session::class,
-        \zFramework\Core\Facades\Defer::class,
         \zFramework\Core\Facades\Lang::class,
         \zFramework\Core\Facades\Alerts::class,
         \zFramework\Core\Facades\Response::class,

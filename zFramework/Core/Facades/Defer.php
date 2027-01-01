@@ -39,6 +39,17 @@ class Defer
     private static bool $closed = false;
 
     /**
+     * A worker has its response sent and is resetting: what waited runs now.
+     */
+    private static bool $resetting = false;
+
+    /**
+     * $_SERVER and the rest as the request had them. A worker empties them before it
+     * resets, and a job asks for ip() as it would under PHP-FPM.
+     */
+    private static ?array $request = null;
+
+    /**
      * Jobs slower than this (ms) are logged - they are candidates for a queue.
      */
     private const SLOW_JOB_MS = 1000;
@@ -78,14 +89,20 @@ class Defer
      * that flag has to be cleared, or every later request would run its deferred
      * work inline - defeating the point.
      *
+     * Also where a worker runs its jobs: the response is with the visitor by now.
+     *
      * @return void
      */
     public static function flushRequestState(): void
     {
-        self::flush();
-
-        self::$jobs   = [];
-        self::$closed = false;
+        self::$resetting = true;
+        try {
+            self::flush();
+        } finally {
+            self::$jobs      = [];
+            self::$closed    = self::$resetting = false;
+            self::$request   = null;
+        }
     }
 
     /**
@@ -109,10 +126,20 @@ class Defer
     public static function flush(bool $failed = false): void
     {
         if (self::$closed) return;
-        self::$closed = true;
 
         if ($failed) self::$jobs = array_filter(self::$jobs, fn($job) => $job[2]);
 
+        # The body still has to leave, and it does when this returns. They run in
+        # flushRequestState(), which comes after that.
+        $worker = defined('ZF_WORKER');
+        if ($worker && !self::$resetting) {
+            if (!self::$jobs) return;
+            Session::flush(); # the visitor's next request may meet another worker
+            self::$request = [$_SERVER, $_GET, $_POST, $_COOKIE, $_FILES, $_REQUEST];
+            return;
+        }
+
+        self::$closed = true;
         if (!count(self::$jobs)) return;
 
         # Write the session before the response is released: a job that takes a
@@ -129,6 +156,12 @@ class Defer
         # that much work, whoever's it was.
         if (PHP_SAPI !== 'cli') set_time_limit(self::TIME_LIMIT);
 
+        if ($worker) {
+            $now = [$_SERVER, $_GET, $_POST, $_COOKIE, $_FILES, $_REQUEST];
+            if (self::$request) [$_SERVER, $_GET, $_POST, $_COOKIE, $_FILES, $_REQUEST] = self::$request;
+            ob_start(); # nobody is there to read what a job prints
+        }
+
         foreach (self::$jobs as [$job, $label]) {
             $started = microtime(true);
             try {
@@ -143,6 +176,11 @@ class Defer
             }
         }
 
+        if ($worker) {
+            ob_end_clean();
+            [$_SERVER, $_GET, $_POST, $_COOKIE, $_FILES, $_REQUEST] = $now;
+        }
+
         self::$jobs = [];
     }
 
@@ -154,8 +192,9 @@ class Defer
      * own SAPI (LSAPI, the default on LiteSpeed and most cPanel hosts with it):
      * litespeed_finish_request() - fastcgi_finish_request() does not exist there,
      * and checking for it alone made every visitor wait out the deferred work.
-     * Neither under the CLI dev server or a worker: the jobs still run, the user
-     * just waits for them - same behaviour, different timing.
+     * Neither under the CLI dev server: the jobs still run, the user just waits for
+     * them - same behaviour, different timing. A worker has nothing to release, its
+     * response left before the jobs started.
      *
      * @return bool Whether the connection was closed.
      */

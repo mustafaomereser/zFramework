@@ -147,7 +147,7 @@ class Queue
         # than dropping it. In a request that is after the response, so the visitor
         # does not wait; the command line has no response to wait for. `always`,
         # because a queued job would not have cared how the page ended either.
-        if (PHP_SAPI === 'cli') self::run($entry);
+        if (PHP_SAPI === 'cli' && !defined('ZF_WORKER')) self::run($entry);
         else Defer::after(fn() => self::run($entry), self::name($job), always: true);
 
         return true;

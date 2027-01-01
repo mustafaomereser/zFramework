@@ -331,14 +331,16 @@ test('database: without its table the push says what to run', function () use ($
     contains('queue table', throws(RuntimeException::class, fn() => Queue::push([ZfTestJob::class, 'ok']))->getMessage());
 });
 
-test('with nowhere to keep it the job runs here', function () use ($config) {
+test('with nowhere to keep it the job runs here, after the response', function () use ($config) {
     ZfTestJob::$ran = [];
     $config(['driver' => 'sync']);
     same(false, Queue::available());
     same(true, Queue::push([ZfTestJob::class, 'ok']));
-    same(['ok'], ZfTestJob::$ran);
+    same([], ZfTestJob::$ran, 'not yet: this file plays a worker');
 
     Queue::push([ZfTestPayment::class, 'handle'], [], key: 'x');
+    \zFramework\Core\Facades\Defer::flushRequestState();
+    same(['ok', 'charge'], ZfTestJob::$ran);
     same([5, null], [Queue::once('outside', fn() => 5), Queue::key()]);
 });
 

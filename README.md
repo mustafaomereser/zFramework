@@ -2052,9 +2052,10 @@ a real queue.
 - **Nothing is persisted.** If the process dies after responding (deploy, FPM
   recycle via `pm.max_requests`, a fatal, `request_terminate_timeout` — which
   counts this time too) the job is gone. No retry, no trace.
-- **PHP-FPM or LiteSpeed (LSAPI).** The connection is closed with
-  `fastcgi_finish_request()` or `litespeed_finish_request()`, whichever the SAPI has. Under
-  `php terminal run` or a worker the jobs still run, the user just waits for them.
+- **PHP-FPM, LiteSpeed (LSAPI) or a worker.** The connection is closed with
+  `fastcgi_finish_request()` or `litespeed_finish_request()`, whichever the SAPI has. A worker
+  (php-application-server) runs the jobs once its response is sent; an uploaded file is gone by then, move it
+  before. Under `php terminal run` the jobs still run, the user just waits for them.
 
 So it fits work whose loss is survivable: stats, logs, cache warming. For work
 that must not be lost — mail, payment notifications — what you defer should
@@ -2833,6 +2834,8 @@ back.
   `Database/Migrations`, which `db migrate` does not read there; the same for `--module`. Move files you find in such a folder.
 - **A menu entry a module adds (`$GLOBALS['menu']`) carries `'module'`**, the folder it came from, so a layout can show it.
   `app.main` does: those links are green and name the folder when pointed at.
+- **Under php-application-server `Defer::after()` runs once the response is sent** (§7.1), and so does `Queue::push()`
+  without a queue driver. The visitor waited for both. An uploaded file is gone by then: move it before.
 - `php terminal security key` creates the key of a new installation; it said there was one. `php terminal run` needs no
   `sockets` extension any more and takes port 8080 where 80 needs root.
 

@@ -388,7 +388,7 @@ Queue::once(string $step, \Closure $work): mixed   // a finished step returns it
 //   public function interrupted(array $payload)      // on the job class: runs INSTEAD of handle() after a cut-short attempt
 // shipped jobs: zFramework\Core\Jobs\SendMail, SendPushNotifications, SendPusherEvent
 
-Defer::after(\Closure $job, string $label = '', bool $always = false)   // runs after the response is sent
+Defer::after(\Closure $job, string $label = '', bool $always = false)   // runs after the response is sent (FPM, LiteSpeed, a worker; `php -S` makes the visitor wait)
     // dropped when the request ends in an uncaught exception or a 5xx, unless $always
     // connection closed by litespeed_finish_request() (LSAPI) or fastcgi_finish_request() (FPM);
     // under php -S / a worker the jobs still run, but before the client gets its response

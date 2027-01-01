@@ -99,3 +99,39 @@ test('an error page reaches the visitor through a buffer that was open under our
         $routes->setValue(null, $table);
     }
 });
+
+test('deferred work waits for the response, and still sees its request', function () {
+    \zFramework\Run::resetState();
+    $server  = $_SERVER;
+    $ran     = [];
+    $_SERVER = ['REMOTE_ADDR' => '192.0.2.7'] + $server;
+    $_POST   = ['who' => 'ali'];
+
+    \zFramework\Core\Facades\Defer::after(function () use (&$ran) { echo 'x'; $ran[] = ip() . ' ' . $_POST['who']; });
+    \zFramework\Core\Facades\Queue::push([ZfTestDeferred::class, 'handle'], ['n' => 1]);
+    \zFramework\Core\Facades\Defer::flush(); # the end of Run::handle(); the body is not sent yet
+    same([[], null], [$ran, ZfTestDeferred::$got], 'nothing ran');
+
+    $_SERVER = $_POST = [];
+    ob_start();
+    \zFramework\Run::resetState();
+    same('', ob_get_clean(), 'what a job prints goes nowhere');
+    same([['192.0.2.7 ali'], 1], [$ran, ZfTestDeferred::$got]);
+    same([[], []], [$_SERVER, $_POST], 'and they are empty again');
+    $_SERVER = $server;
+});
+
+test('a request that failed defers nothing in a worker either, except always', function () {
+    $ran = [];
+    \zFramework\Core\Facades\Defer::after(function () use (&$ran) { $ran[] = 'mail'; });
+    \zFramework\Core\Facades\Defer::after(function () use (&$ran) { $ran[] = 'always'; }, always: true);
+    \zFramework\Core\Facades\Defer::flush(true);
+    \zFramework\Run::resetState();
+    same(['always'], $ran);
+});
+
+class ZfTestDeferred
+{
+    public static ?int $got = null;
+    public function handle(array $payload) { self::$got = $payload['n']; }
+}

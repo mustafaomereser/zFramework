@@ -24,7 +24,7 @@ file_put_contents($routes, <<<'ROUTES'
 <?php
 use App\Models\User;
 use App\ZfTestState;
-use zFramework\Core\Facades\{Alerts, Auth, DB, Lang, Response};
+use zFramework\Core\Facades\{Alerts, Auth, DB, Defer, Lang, Response};
 use zFramework\Core\Helpers\{Date, File};
 use zFramework\Core\{Route, View};
 
@@ -77,6 +77,11 @@ Route::pre('/zf-test')->noCSRF()->group(function () {
         'abort'       => function () { date_default_timezone_set('Asia/Tokyo'); globals('zf_test', 'ali'); abort(403); },
     ];
     Route::get('/leave/{what}', function ($what) use ($leave) { $leave[$what](); return 'ok'; });
+    Route::get('/later', function () {
+        $file = sys_get_temp_dir() . '/zf_test_later_' . getmypid();
+        Defer::after(function () use ($file) { usleep(700_000); file_put_contents($file, (string) $_SERVER['REQUEST_URI']); });
+        return $file;
+    });
     Route::get('/pid', fn() => (string) getmypid());
     Route::get('/no-database', function () {
         $GLOBALS['databases']['connections']['zf_test_down'] = ['mysql:host=127.0.0.1;port=1;dbname=x', 'x', '', 'options' => []];
@@ -133,6 +138,17 @@ test('nothing a visitor changes is there for the next one', function () use ($po
         if (isset($kept['ini'])) $kept['ini'] = array_diff_assoc($after['ini'], $before['ini']);
         same([count($before), []], [count($after), $kept], "after `$one`");
     }
+});
+
+test('the visitor does not wait for deferred work', function () use ($port) {
+    $started = microtime(true);
+    $file    = (string) @file_get_contents("http://127.0.0.1:$port/zf-test/later");
+    $took    = microtime(true) - $started;
+    Test::cleanup(fn() => @unlink($file));
+    truthy($took < 0.5, 'answered in ' . round($took, 2) . ' s');
+    truthy(!is_file($file), 'and the work is not done yet');
+    for ($i = 0; $i < 30 && !is_file($file); $i++) usleep(100_000);
+    same('/zf-test/later', (string) @file_get_contents($file));
 });
 
 test('a connection that is not kept is closed', function () use ($port) {
