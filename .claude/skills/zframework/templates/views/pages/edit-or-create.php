@@ -18,8 +18,7 @@
     <h3><?= $editing ? 'Edit Post' : 'Add Post' ?></h3>
 
     <form action="<?= route('posts.' . ($editing ? 'update' : 'store'), ['id' => $post['id'] ?? null]) ?>" method="POST">
-        <?= csrf() ?>
-        <?= $editing ? inputMethod('PATCH') : null ?>
+        <?= csrf() . ($editing ? inputMethod('PATCH') : null) ?>
 
         <div class="form-group mb-2">
             <label for="title">Title</label>

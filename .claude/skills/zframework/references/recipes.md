@@ -188,8 +188,7 @@ edit by reading through `??`:
 ```php
 <?php $editing = isset($post['id']); ?>
 <form action="<?= route('posts.' . ($editing ? 'update' : 'store'), ['id' => $post['id'] ?? null]) ?>" method="POST">
-    <?= csrf() ?>
-    <?= $editing ? inputMethod('PATCH') : null ?>
+    <?= csrf() . ($editing ? inputMethod('PATCH') : null) ?>
     <input name="title" value="<?= e($post['title'] ?? '') ?>">
     <button>Save</button>
 </form>

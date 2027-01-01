@@ -392,8 +392,7 @@ would freeze whatever language the CLI had. Put groups like this in `route/dynam
 
 <!-- PUT / PATCH / DELETE via hidden field -->
 <form action="/posts/1" method="POST">
-    <?= csrf() ?>
-    <?= inputMethod('PATCH') ?>
+    <?= csrf() . inputMethod('PATCH') ?>
     ...
 </form>
 ```
