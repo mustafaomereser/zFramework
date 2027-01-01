@@ -1,166 +1,177 @@
-@include('Profiling.views.style')
-
-<div class="zp">
-    @include('Profiling.views.tabs')
-
-    <?php if ($locked) : ?>
-        <div class="off">This page needs <b>debug</b> on. It shows what is queried and from where, and it has no login.</div>
-    <?php else : ?>
-        <h1>Queries</h1>
-        <div class="sub">
-            <?= $records ?> analysed quer<?= $records === 1 ? 'y' : 'ies' ?>, <?= count($summary) ?> shape(s), store: <b><?= e($store) ?></b>.
-            <?php if ($records >= $limit) : ?>Reading the newest <?= $limit ?>.<?php endif; ?>
+@extends('Profiling.views.main')
+@section('body')
+<?php if ($locked) : ?>
+    <div class="panel start">
+        <h2>Queries needs debug</h2>
+        <p style="margin:0">It shows what is queried and from where, and it has no login.</p>
+    </div>
+<?php else : ?>
+    <?php if ($records) : ?>
+        <div class="facts">
+            <div><span>Spent in queries</span><b><?= round(array_sum(array_column($summary, 'total_ms')), 1) ?> <small>ms</small></b></div>
+            <div><span>Analysed</span><b><?= $records ?> <small><?= $records >= $limit ? 'newest' : 'in ' . count($summary) . ' shape' . (count($summary) === 1 ? '' : 's') ?></small></b></div>
+            <div><span>Worth a look</span><b class="<?= count($suggestions) + count($repeated) ? 'warn' : 'good' ?>"><?= count($suggestions) + count($repeated) ?></b></div>
+            <div><span>Analyzer</span><b class="url <?= $analyzing ? 'good' : 'warn' ?>"><?= $analyzing ? 'on' : 'off' ?></b></div>
+            <form method="POST" action="<?= route('profiling.queries.clear') ?>" class="end"><?= csrf() ?><button type="submit">Clear records</button></form>
         </div>
+    <?php endif ?>
 
-        <?php if ($error) : ?>
-            <div class="off">Could not read the store: <?= e($error) ?>. With queryStore <b>table</b>, run <b>php terminal db migrate</b> first.</div>
-        <?php endif; ?>
+    <?php if ($error) : ?>
+        <div class="note"><b>Could not read the store:</b> <?= e($error) ?>. With queryStore <b>table</b>, run <code>php terminal db migrate</code> first.</div>
+    <?php endif ?>
+    <?php if ($full) : ?>
+        <div class="note"><b>Full.</b> The store holds <?= $keep ?> requests (<code>profiling.keep</code>), so new ones are not being recorded. Clear it to continue.</div>
+    <?php endif ?>
 
-        <?php if (!$analyzing) : ?>
-            <div class="off">The analyzer is off. Set <b>profiling.queryAnalyze</b> in <b>config/framework.php</b> to start. Anything below was recorded while it was on.</div>
-        <?php else : ?>
-            <div class="warn">The analyzer is on: every analysed query runs twice, so the request times on the Requests tab are higher than real ones. Query times here are the query's own.</div>
-        <?php endif; ?>
+    <?php if (!$analyzing) : ?>
+        <div class="panel start">
+            <h2><?= $records ? 'The analyzer is off' : 'Nothing recorded yet' ?></h2>
+            <p><?= $records ? 'What is below was recorded while it was on.' : 'Turn the analyzer on, open a few pages, come back.' ?> In <code>config/framework.php</code>, under <code>profiling</code>:</p>
+            <div class="copy"><code>'queryAnalyze' => true,</code><button type="button" data-copy>Copy</button></div>
+        </div>
+    <?php else : ?>
+        <?php if (!$records) : ?>
+            <div class="panel start"><h2>The analyzer is on</h2><p style="margin-bottom:0">Open a few pages of the application, then come back here.</p></div>
+        <?php endif ?>
+        <div class="note">Every analysed query runs twice while the analyzer is on, so the times on the Requests tab are higher than real ones. Query times here are the query's own.</div>
+    <?php endif ?>
 
-        <?php if ($full) : ?>
-            <div class="off">The store holds <?= $keep ?> requests (<b>profiling.keep</b>), so new ones are not being recorded. Clear it to continue.</div>
-        <?php endif; ?>
-
-        <?php if ($records) : ?>
-            <form method="POST" action="<?= route('profiling.queries.clear') ?>" class="clear">
-                <?= csrf() ?>
-                <button type="submit">clear</button>
-            </form>
-        <?php endif; ?>
-
-        <?php if (!count($summary)) : ?>
-            <p class="dim">Nothing recorded yet. Turn the analyzer on, load a few pages, come back.</p>
-        <?php else : ?>
-
-            <?php if (count($repeated)) : ?>
-                <h2>Repeated in one request</h2>
-                <table>
-                    <tr>
-                        <th>where</th>
-                        <th>query</th>
-                        <th class="n">times</th>
-                        <th class="n">different</th>
-                        <th class="n">total</th>
-                    </tr>
-                    <?php foreach ($repeated as $loop) : ?>
-                        <tr>
-                            <td><b><?= e($loop['source']) ?></b><br><span class="dim"><?= e($loop['url']) ?></span></td>
-                            <td class="q"><?= e($loop['query']) ?></td>
-                            <td class="n slow"><?= $loop['times'] ?></td>
-                            <td class="n dim"><?= $loop['distinct'] ?></td>
-                            <td class="n"><b><?= $loop['total_ms'] ?></b> ms</td>
-                        </tr>
-                    <?php endforeach; ?>
-                </table>
-                <div class="sub">
-                    The same query from the same line, in the request that ran it most: a query in a loop. <b>different</b> counts them without the ones that asked the very same thing.
-                    When it is 1, ask once before the loop. Otherwise a relation can come with the list, <code>with()</code>, and a hand-written query can become one <code>whereIn()</code>. Both read before the loop: not for a loop that writes what it reads.
-                </div>
-            <?php endif; ?>
-
-            <h2>Index suggestions</h2>
-            <?php if (count($applied)) : ?>
+    <?php if (count($applied)) : ?>
+        <section class="panel">
+            <header><h2>Done just now</h2></header>
+            <div class="scroll">
                 <table>
                     <?php foreach ($applied as $result) : ?>
                         <tr>
-                            <td class="<?= $result['ok'] ? 'ok' : 'slow' ?>"><?= $result['ok'] ? 'done' : 'failed' ?></td>
+                            <td class="<?= $result['ok'] ? 'good' : 'bad' ?>"><?= $result['ok'] ? 'done' : 'failed' ?></td>
                             <td><code><?= e($result['statement']) ?></code></td>
-                            <td><?= e($result['message']) ?></td>
+                            <td class="muted"><?= e($result['message']) ?></td>
                         </tr>
-                    <?php endforeach; ?>
+                    <?php endforeach ?>
                 </table>
-            <?php endif; ?>
+            </div>
+        </section>
+    <?php endif ?>
 
+    <?php if (count($summary)) : ?>
+        <section class="panel">
+            <header>
+                <h2>Missing indexes</h2>
+                <details class="tip">
+                    <summary aria-label="Before adding one">?</summary>
+                    <div>Advice to weigh: an index costs every write to the table, and building one on a big table takes time and can lock it. Clear and measure again afterwards. Covering indexes start unticked.</div>
+                </details>
+                <span class="end muted">
+                    <?php if ($small) : ?>
+                        <a href="<?= route('profiling.queries') ?>">hide small tables</a>
+                    <?php elseif ($hidden > 0) : ?>
+                        <?= $hidden ?> for tables under 5000 rows hidden, <a href="<?= route('profiling.queries') ?>?small=1">show</a>
+                    <?php endif ?>
+                </span>
+            </header>
             <?php if (count($suggestions)) : ?>
                 <form method="POST" action="<?= route('profiling.queries.apply') ?>">
-                <?= csrf() ?>
-                <table>
-                    <tr>
-                        <th></th>
-                        <th>statement</th>
-                        <th class="n">queries</th>
-                        <th class="n">runs</th>
-                        <th class="n">total</th>
-                    </tr>
-                    <?php foreach ($suggestions as $suggestion) : ?>
-                        <tr>
-                            <td><input type="checkbox" name="statements[]" value="<?= e($suggestion['statement']) ?>" <?= str_starts_with($suggestion['name'], 'idx_cover_') ? '' : 'checked' ?>></td>
-                            <td><code><?= e($suggestion['statement']) ?></code></td>
-                            <td class="n dim"><?= $suggestion['queries'] ?></td>
-                            <td class="n dim"><?= $suggestion['runs'] ?></td>
-                            <td class="n"><b><?= $suggestion['total_ms'] ?></b> ms</td>
-                        </tr>
-                    <?php endforeach; ?>
-                </table>
-                <div class="apply">
-                    <button type="submit" name="how" value="migration">Write to migration</button>
-                    <span class="dim">permanent; php terminal db migrate creates it</span>
-                    &nbsp;&nbsp;
-                    <button type="submit" name="how" value="now">Run now</button>
-                    <span class="dim">created here and now; the table's next db migrate drops it unless it is in the migration too</span>
-                </div>
+                    <?= csrf() ?>
+                    <div class="scroll">
+                        <table>
+                            <thead><tr><th></th><th>Statement</th><th class="n">Queries helped</th><th class="n">Runs</th><th class="n">They cost</th></tr></thead>
+                            <?php foreach ($suggestions as $suggestion) : ?>
+                                <tr>
+                                    <td style="width:1%"><input type="checkbox" aria-label="Pick this index" name="statements[]" value="<?= e($suggestion['statement']) ?>" <?= str_starts_with($suggestion['name'], 'idx_cover_') ? '' : 'checked' ?>></td>
+                                    <td><code><?= e($suggestion['statement']) ?></code></td>
+                                    <td class="n muted"><?= $suggestion['queries'] ?></td>
+                                    <td class="n muted"><?= $suggestion['runs'] ?></td>
+                                    <td class="n"><b><?= $suggestion['total_ms'] ?></b> ms</td>
+                                </tr>
+                            <?php endforeach ?>
+                        </table>
+                    </div>
+                    <div class="pad apply">
+                        <div><button type="submit" class="main" name="how" value="migration">Write to migration</button><span class="muted">Permanent. <code>php terminal db migrate</code> creates it.</span></div>
+                        <div><button type="submit" name="how" value="now">Run now</button><span class="muted">Created here and now. The table's next db migrate drops it unless it is in the migration too.</span></div>
+                    </div>
                 </form>
             <?php else : ?>
-                <p class="dim">None.</p>
-            <?php endif; ?>
-            <div class="sub">
-                Advice to weigh: an index costs every write to the table, and building one on a big table takes time and can lock it. Clear and measure again afterwards. Covering indexes start unticked.
-                <?php if ($small) : ?>
-                    <a href="<?= route('profiling.queries') ?>">hide small tables</a>
-                <?php elseif ($hidden > 0) : ?>
-                    <?= $hidden ?> for tables under 5000 rows hidden, <a href="<?= route('profiling.queries') ?>?small=1">show</a>.
-                <?php endif; ?>
-            </div>
+                <p class="pad muted">None.</p>
+            <?php endif ?>
+        </section>
 
-            <h2>Queries</h2>
-            <table>
-                <tr>
-                    <th>query</th>
-                    <th class="n">runs</th>
-                    <th class="n">total</th>
-                    <th class="n">avg</th>
-                    <th class="n">worst</th>
-                    <th class="n">scanned</th>
-                    <th class="n">returned</th>
-                    <th>access</th>
-                </tr>
-                <?php foreach ($summary as $query) : ?>
-                    <tr>
-                        <td class="q">
-                            <details>
-                                <summary><?= e($query['query']) ?></summary>
-                                <dl>
-                                    <dt>tables</dt>
-                                    <dd><?= e(implode(', ', $query['tables'])) ?: '-' ?></dd>
-                                    <dt>indexes</dt>
-                                    <dd><?= e(implode(', ', $query['indexes'])) ?: 'none' ?></dd>
-                                    <dt>warnings</dt>
-                                    <dd><?= e(implode(', ', $query['warnings'])) ?: '-' ?></dd>
-                                    <dt>suggestions</dt>
-                                    <dd><?php foreach ($query['suggestions'] as $statement) : ?><code><?= e($statement) ?></code><br><?php endforeach; ?><?= count($query['suggestions']) ? '' : '-' ?></dd>
-                                    <dt>called from</dt>
-                                    <dd><?php foreach ($query['urls'] as $url => $count) : ?><span class="url"><?= e($url) ?></span> <span class="dim">&times;<?= $count ?></span><br><?php endforeach; ?></dd>
-                                </dl>
-                            </details>
-                        </td>
-                        <td class="n dim"><?= $query['runs'] ?></td>
-                        <td class="n"><b><?= $query['total_ms'] ?></b></td>
-                        <td class="n dim"><?= $query['avg_ms'] ?></td>
-                        <td class="n dim"><?= $query['worst_ms'] ?></td>
-                        <td class="n <?= $query['returned'] !== null && $query['scanned'] > max($query['returned'], 1) * 10 ? 'slow' : 'dim' ?>"><?= $query['scanned'] ?></td>
-                        <td class="n dim"><?= $query['returned'] ?? '-' ?></td>
-                        <td class="<?= $query['full_scan'] && !$query['small'] ? 'slow' : 'dim' ?>"><?= $query['full_scan'] ? 'full scan' : 'index' ?></td>
-                    </tr>
-                <?php endforeach; ?>
-            </table>
-            <div class="sub">
-                Grouped by shape: values, placeholder names and the length of an IN list do not count. Most total time first. Times in ms; scanned and returned are per run, red when ten times what came back. The statement is shown as written, without its values: those stay in the store.
+        <?php if (count($repeated)) : ?>
+            <section class="panel">
+                <header>
+                    <h2>Repeated in one request</h2>
+                    <details class="tip">
+                        <summary aria-label="What to do about it">?</summary>
+                        <div>
+                            The same query from the same line, in the request that ran it most: a query in a loop. <b>Different</b> counts them without the ones that asked the very same thing.
+                            When it is 1, ask once before the loop. Otherwise a relation can come with the list, <code>with()</code>, and a hand-written query can become one <code>whereIn()</code>. Both read before the loop: not for a loop that changes what it reads.
+                        </div>
+                    </details>
+                </header>
+                <div class="scroll">
+                    <table>
+                        <thead><tr><th>Line</th><th>Query</th><th class="n">Times</th><th class="n">Different</th><th class="n">Together</th></tr></thead>
+                        <?php foreach ($repeated as $loop) : ?>
+                            <tr>
+                                <td class="url"><?= e($loop['source']) ?><br><span class="faint"><?= e($loop['url']) ?></span></td>
+                                <td><code><?= e($loop['query']) ?></code></td>
+                                <td class="n warn"><b><?= $loop['times'] ?>×</b></td>
+                                <td class="n muted"><?= $loop['distinct'] ?></td>
+                                <td class="n"><b><?= $loop['total_ms'] ?></b> ms</td>
+                            </tr>
+                        <?php endforeach ?>
+                    </table>
+                </div>
+            </section>
+        <?php endif ?>
+
+        <section class="panel">
+            <header>
+                <h2>All queries</h2>
+                <details class="tip">
+                    <summary aria-label="How they are counted">?</summary>
+                    <div>Grouped by shape: values, placeholder names and the length of an IN list do not count. Most total time first. Times in ms; <b>read</b> and <b>returned</b> are rows per run, marked when ten times what came back. The statement is shown without the values it ran with. Open a row for its tables, indexes and callers.</div>
+                </details>
+                <span class="end muted">store: <?= e($store) ?></span>
+            </header>
+            <div class="scroll">
+                <table>
+                    <thead><tr><th>Query</th><th class="n">Total</th><th class="n">Runs</th><th class="n">Average</th><th class="n">Worst</th><th class="n">Read</th><th class="n">Returned</th><th>Found by</th></tr></thead>
+                    <?php foreach ($summary as $query) : ?>
+                        <tr>
+                            <td class="q">
+                                <details>
+                                    <summary><code><?= e($query['query']) ?></code></summary>
+                                    <dl>
+                                        <dt>Tables</dt><dd><?= e(implode(', ', $query['tables'])) ?: '-' ?></dd>
+                                        <dt>Indexes</dt><dd><?= e(implode(', ', $query['indexes'])) ?: 'none' ?></dd>
+                                        <dt>Warnings</dt><dd><?= e(implode(', ', $query['warnings'])) ?: '-' ?></dd>
+                                        <dt>Suggestions</dt><dd><?php foreach ($query['suggestions'] as $statement) : ?><code><?= e($statement) ?></code><br><?php endforeach ?><?= count($query['suggestions']) ? '' : '-' ?></dd>
+                                        <dt>Called from</dt><dd><?php foreach ($query['urls'] as $url => $count) : ?><code><?= e($url) ?></code> <span class="faint">×<?= $count ?></span><br><?php endforeach ?></dd>
+                                    </dl>
+                                </details>
+                            </td>
+                            <td class="n"><b><?= $query['total_ms'] ?></b></td>
+                            <td class="n muted"><?= $query['runs'] ?></td>
+                            <td class="n muted"><?= $query['avg_ms'] ?></td>
+                            <td class="n muted"><?= $query['worst_ms'] ?></td>
+                            <td class="n <?= $query['returned'] !== null && $query['scanned'] > max($query['returned'], 1) * 10 ? 'warn' : 'muted' ?>"><?= $query['scanned'] ?></td>
+                            <td class="n muted"><?= $query['returned'] ?? '-' ?></td>
+                            <td class="<?= $query['full_scan'] && !$query['small'] ? 'warn' : 'muted' ?>" style="white-space:nowrap"><?= $query['full_scan'] ? 'full scan' : 'index' ?></td>
+                        </tr>
+                    <?php endforeach ?>
+                </table>
             </div>
-        <?php endif; ?>
-    <?php endif; ?>
-</div>
+        </section>
+    <?php endif ?>
+    <style>
+        .apply { display: grid; gap: 8px; border-top: 1px solid var(--line) }
+        .apply div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px }
+        .apply button { min-width: 160px }
+        .q { min-width: 320px } .q summary { cursor: pointer }
+        .q summary code { display: -webkit-inline-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; vertical-align: top; max-width: calc(100% - 20px); overflow-wrap: anywhere }
+        .q [open] summary code { -webkit-line-clamp: none }
+        dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 10px 0 4px } dt { color: var(--muted) } dd { margin: 0; overflow-wrap: anywhere }
+    </style>
+<?php endif ?>
+@endsection

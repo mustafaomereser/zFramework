@@ -293,6 +293,9 @@ class DB
         $seconds = $error !== null ? microtime(true) - $started : $started;
 
         self::$queryLog[] = ['sql' => $sql, 'bindings' => $data, 'ms' => round($seconds * 1000, 3), 'db' => $this->db, 'error' => $error];
+
+        # Not autoloaded: nothing is listening unless the class is already here.
+        if (class_exists(\zFramework\Core\Profiler::class, false)) \zFramework\Core\Profiler::mark('query', $seconds * 1e9, $sql);
     }
 
     /**

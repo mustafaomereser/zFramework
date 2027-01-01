@@ -20,7 +20,7 @@ class QueriesController extends Controller
      */
     public function index()
     {
-        if (!Config::debug()) return view('Profiling.views.queries', ['locked' => true]);
+        if (!Config::debug()) return view('Profiling.views.queries', ['tab' => 'queries', 'locked' => true]);
 
         $error = null;
         try {
@@ -38,6 +38,7 @@ class QueriesController extends Controller
         Session::delete('profiling-applied');
 
         return view('Profiling.views.queries', [
+            'tab'         => 'queries',
             'locked'      => false,
             'summary'     => $summary,
             'repeated'    => Queries::repeated($records),

@@ -2839,6 +2839,9 @@ back.
 - **The `/demo` pages are a module, `modules/Examples`**, with five new ones around a small shop: a slow search and its
   missing index, a table that changes, what one order did, a live response, a rate limit. Delete the directory and
   they are gone. A project that has the old ones keeps them.
+- **`/profiling` and `/hookshot` are redrawn.** New there: **Replay** (§19). Clearing the records is a `POST` now, and
+  the report no longer records its own pages. Hookshot's history and variables in the browser are kept. It failed
+  from the second visit on under a worker.
 - `php terminal security key` creates the key of a new installation; it said there was one. `php terminal run` needs no
   `sockets` extension any more and takes port 8080 where 80 needs root.
 
@@ -3922,6 +3925,14 @@ with `enabled` false it shows the old runs and says recording is off).
     'keep'    => 200,
 ],
 ```
+
+**Replay** (`/profiling/replay`, debug only) runs a page again and plays it back in slow motion:
+boot, route, controller, each query, view, answer, on one timeline, next to the median recorded for
+that page. It needs no switch: the page sends the request with an `X-Profile-Run` header and only
+that one is recorded, apart from the rest. Once, five or twenty times, GET only, as the visitor
+looking at it. A recorded request is played from its row without running anything. Queries are
+reported with debug on, as `query` events of `Profiler`, without their values. A long-running
+worker records nothing, so there is nothing to replay under one.
 
 `/profiling/queries` shows what the query analyzer (`queryAnalyze`, debug only) recorded: each
 query shape with its runs, total and average time, rows scanned and returned, its indexes and the

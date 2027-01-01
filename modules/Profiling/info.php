@@ -26,9 +26,11 @@ return [
      * this module off stops it entirely, turning it on does not start it. The
      * menu entry does not depend on that: the report page is where the
      * "recording is off" line is read, and existing runs stay comparable.
+     *
+     * The header is the Replay tab asking for this one request; Recorder decides.
      */
     'callback' => function () {
-        if (Config::framework('profiling.enabled')) Recorder::begin();
+        if (Config::framework('profiling.enabled') || isset($_SERVER['HTTP_X_PROFILE_RUN'])) Recorder::begin();
         $GLOBALS['menu']['profiling'] = [
             'icon'  => 'fad fa-flask',
             'title' => 'Profiler',

@@ -65,6 +65,33 @@ test('pages answer without warnings', function () use ($request) {
     }
 });
 
+test('the tools answer, and Replay hands over the record of the request it asked for', function () use ($request, $port) {
+    if (!is_dir(BASE_PATH . '/modules/Profiling') || !is_dir(BASE_PATH . '/modules/Hookshot')) skip('the tools are deleted');
+
+    foreach (['/hookshot', '/hookshot/assets/hookshot-js', '/profiling', '/profiling/queries', '/profiling/replay'] as $path) {
+        [$code, , $body] = $request($path);
+        same(200, $code, "GET $path");
+        falsy(str_contains($body, 'Warning:'), "warning leaked into $path");
+    }
+
+    $id = bin2hex(random_bytes(8));
+    $request('/auth', null, ["X-Profile-Run: $id"]);
+    for ($i = 0; $i < 10 && !isset($record['url']); $i++) {
+        usleep(30_000);
+        $record = json_decode($request("/profiling/replay/$id")[2], true);
+    }
+    if (isset($record['waiting']) && PHP_OS_FAMILY !== 'Windows') skip('a worker records nothing');
+
+    same('/auth', $record['url']);
+    contains('::', (string) $record['handler']);
+    $stages = array_column($record['events'], 0);
+    truthy(in_array('controller', $stages, true) && in_array('view', $stages, true), implode(',', $stages));
+    foreach ($record['events'] as [$stage, $start, $length]) truthy($start + $length <= $record['total_ms'] + 1, "$stage ends inside the request");
+
+    contains('"waiting":true', $request("/profiling/replay/$id")[2], 'handed over once');
+    falsy(str_contains($request('/profiling/replay/..%2f..%2fcomposer')[2], 'require'), 'an id is never a path');
+});
+
 test('a menu entry says which module it comes from', function () use ($request) {
     [, , $body] = $request('/');
     truthy(str_contains($body, 'modules/Blog"'), 'the Blog entry names its folder');

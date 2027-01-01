@@ -15,13 +15,20 @@ class ReportController extends Controller
      */
     public function index()
     {
+        $records = Recorder::all();
+        $totals  = array_column($records, 'total_ms');
+        sort($totals);
+
         return view('Profiling.views.report', [
-            'summary'  => Recorder::summary(),
-            'recent'   => array_slice(Recorder::all(), 0, 25),
-            'enabled'  => (bool) Config::framework('profiling.enabled'),
-            'rate'     => Config::framework('profiling.rate'),
-            'keep'     => (int) (Config::framework('profiling.keep') ?? 200),
-            'total'    => count(Recorder::all()),
+            'tab'       => 'requests',
+            'summary'   => Recorder::summary($records),
+            'recent'    => array_slice($records, 0, 25),
+            'enabled'   => (bool) Config::framework('profiling.enabled'),
+            'rate'      => Config::framework('profiling.rate'),
+            'keep'      => (int) (Config::framework('profiling.keep') ?? 200),
+            'total'     => count($records),
+            'median'    => $totals[intdiv(count($totals), 2)] ?? null,
+            'debug'     => Config::debug(),
             'analyzing' => \modules\Profiling\Queries::analyzing(),
         ]);
     }

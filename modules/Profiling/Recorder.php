@@ -15,7 +15,7 @@ use zFramework\Core\Facades\Config;
  * Timing comes from two points a module can see: this class is started from the
  * module callback, once boot and the global middlewares are done, and finishes
  * at shutdown. That gives boot and handle. Splitting handle further into
- * controller and view would need timing code inside the framework itself.
+ * controller and view comes from the framework, which reports them to Profiler.
  *
  * Switched on in config/framework.php under profiling.
  */
@@ -39,10 +39,29 @@ class Recorder
      */
     private static array $stages = [];
 
+    /**
+     * The same reports one by one, [stage, start ms, duration ms, detail], for the
+     * Replay tab. Only with debug on: a query's statement is in there.
+     */
+    private static array $events = [];
+
+    /**
+     * Files loaded when boot was done.
+     */
+    private static int $files = 0;
+
+    /**
+     * Set when the Replay tab asked for this request: where it will look for the record.
+     */
+    private static ?string $run = null;
+
+    const EVENTS = 200;
+
     public static function flushRequestState(): void
     {
-        self::$booted = self::$recording = null;
-        self::$stages = [];
+        self::$booted = self::$recording = self::$run = null;
+        self::$stages = self::$events = [];
+        self::$files  = 0;
     }
 
     /**
@@ -58,14 +77,25 @@ class Recorder
         if (!self::sampling()) return;
 
         self::$booted = microtime(true);
+        self::$files  = count(get_included_files());
+        $debug        = Config::debug();
 
         # From here the framework reports each stage it finishes. Without this
         # call it reports nothing and the timing code in it costs a comparison.
-        \zFramework\Core\Profiler::listen(function (string $stage, float $ns) {
+        \zFramework\Core\Profiler::listen(function (string $stage, float $ns, ?string $detail = null) use ($debug) {
             self::$stages[$stage] = (self::$stages[$stage] ?? 0) + $ns;
+            if (!$debug || count(self::$events) >= self::EVENTS) return;
+
+            $ended = (microtime(true) - self::started()) * 1000;
+            self::$events[] = [$stage, round(max(0, $ended - $ns / 1e6), 3), round($ns / 1e6, 3), $detail === null ? null : mb_substr(trim(preg_replace('/\s+/', ' ', $detail)), 0, 400)];
         });
 
         register_shutdown_function([self::class, 'write']);
+    }
+
+    private static function started(): float
+    {
+        return (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? self::$booted);
     }
 
     /**
@@ -80,8 +110,19 @@ class Recorder
     {
         if (self::$recording !== null) return self::$recording;
 
-        if (!Config::framework('profiling.enabled')) return self::$recording = false;
         if (PHP_SAPI === 'cli') return self::$recording = false;
+
+        # Asked for by name from the Replay tab: recorded whatever the switch and the
+        # rate say, but only where debug is on, and kept apart from the real traffic.
+        if (Config::debug() && self::isRun($id = $_SERVER['HTTP_X_PROFILE_RUN'] ?? '')) {
+            self::$run = $id;
+            return self::$recording = true;
+        }
+
+        if (!Config::framework('profiling.enabled')) return self::$recording = false;
+
+        # Reading the report is not traffic.
+        if (preg_match('~^/profiling(?:[/?]|$)~', $_SERVER['REQUEST_URI'] ?? '')) return self::$recording = false;
 
         $rate = (float) (Config::framework('profiling.rate') ?? 1);
         if ($rate >= 1) return self::$recording = true;
@@ -109,17 +150,17 @@ class Recorder
     {
         if (self::$booted === null) return;
 
-        $started = (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? self::$booted);
+        $started = self::started();
         $ended   = microtime(true);
 
-        $directory = self::directory();
+        $directory = self::directory() . (self::$run ? '/runs' : '');
         if (!is_dir($directory)) @mkdir($directory, 0755, true);
 
         # Stop writing rather than delete: old records are what a comparison is
         # made against. Clear them from /profiling when they no longer describe
         # the code that is running.
         $keep = (int) (Config::framework('profiling.keep') ?? 200);
-        if ($keep > 0 && count(glob("$directory/*.json") ?: []) >= $keep) return;
+        if (!self::$run && $keep > 0 && count(glob("$directory/*.json") ?: []) >= $keep) return;
 
         $record = [
             'at'      => date('Y-m-d H:i:s'),
@@ -150,10 +191,64 @@ class Recorder
             'analyzer'  => Queries::analyzing(),
         ];
 
+        if (Config::debug()) {
+            $callback = \zFramework\Core\Route::$calledRoute['callback'] ?? null;
+            $record  += [
+                'boot_files' => self::$files,
+                'handler'    => is_array($callback) && isset($callback[1]) && is_string($callback[0]) ? "$callback[0]::$callback[1]()" : null,
+                'events'     => self::$events,
+            ];
+        }
+
         @file_put_contents(
-            $directory . '/' . date('Ymd-His') . '-' . substr(md5(uniqid('', true)), 0, 6) . '.json',
+            $directory . '/' . (self::$run ?? date('Ymd-His') . '-' . substr(md5(uniqid('', true)), 0, 6)) . '.json',
             json_encode($record, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
         );
+    }
+
+    private static function isRun(mixed $id): bool
+    {
+        return is_string($id) && preg_match('/^[a-f0-9]{16}$/', $id) === 1;
+    }
+
+    /**
+     * The record of a request the Replay tab asked for, once: reading it deletes it,
+     * and any other nobody came back for within the hour.
+     *
+     * @param string $id
+     * @return array|null Null until the request has been written.
+     */
+    public static function takeRun(string $id): ?array
+    {
+        if (!self::isRun($id)) return null;
+
+        $record = null;
+        foreach (glob(self::directory() . '/runs/*.json') ?: [] as $file) {
+            if ($mine = basename($file, '.json') === $id) $record = json_decode((string) @file_get_contents($file), true);
+            if (($mine && $record) || @filemtime($file) < time() - 3600) @unlink($file);
+        }
+
+        return is_array($record) ? $record : null;
+    }
+
+    /**
+     * Where a request's time went, in parts that add up to the whole: view is taken
+     * out of controller, controller out of handle.
+     *
+     * @param array $record
+     * @return array ['boot' => ms, 'framework' => ms, 'controller' => ms, 'view' => ms]
+     */
+    public static function parts(array $record): array
+    {
+        $controller = min($record['controller_ms'] ?? 0, $record['handle_ms']);
+        $view       = min($record['view_ms'] ?? 0, $controller);
+
+        return [
+            'boot'       => $record['boot_ms'],
+            'framework'  => round($record['handle_ms'] - $controller, 3),
+            'controller' => round($controller - $view, 3),
+            'view'       => $view,
+        ];
     }
 
     /**
@@ -182,18 +277,20 @@ class Recorder
      * drags an average somewhere no request actually went. best is closest to
      * what the work costs; the distance to worst is the machine interfering.
      *
+     * @param array|null $records Some of all(); all of them when left out.
      * @return array
      */
-    public static function summary(): array
+    public static function summary(?array $records = null): array
     {
         $groups = [];
-        foreach (self::all() as $record) $groups[$record['url']][] = $record;
+        foreach ($records ?? self::all() as $record) $groups[$record['url']][] = $record;
 
         $summary = [];
         foreach ($groups as $url => $records) {
             $totals = array_column($records, 'total_ms');
             $boots  = array_column($records, 'boot_ms');
             sort($totals);
+            usort($records, fn($a, $b) => $a['total_ms'] <=> $b['total_ms']);
 
             $summary[] = [
                 'url'       => $url,
@@ -204,6 +301,10 @@ class Recorder
                 'boot_ms'   => count($boots) ? round(array_sum($boots) / count($boots), 3) : 0,
                 'memory_mb' => max(array_column($records, 'memory_mb')),
                 'files'     => max(array_column($records, 'files')),
+
+                # The request in the middle, whole: its parts belong together, which
+                # the medians of each part would not.
+                'median'    => $records[intdiv(count($records), 2)],
             ];
         }
 

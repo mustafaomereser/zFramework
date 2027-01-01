@@ -17,7 +17,7 @@ namespace zFramework\Core;
 class Profiler
 {
     /**
-     * Called with (string $stage, float $nanoseconds) for each measured stage.
+     * Called with (string $stage, float $nanoseconds, ?string $detail) for each measured stage.
      */
     private static ?\Closure $collector = null;
 
@@ -44,17 +44,19 @@ class Profiler
     }
 
     /**
-     * Report a stage's duration.
+     * Report a stage that has just ended: 'controller', 'view', and with debug on
+     * 'query' for each statement.
      *
-     * @param string $stage
-     * @param float  $nanoseconds
+     * @param string      $stage
+     * @param float       $nanoseconds
+     * @param string|null $detail      What ran: the statement of a query, without its values.
      * @return void
      */
-    public static function mark(string $stage, float $nanoseconds): void
+    public static function mark(string $stage, float $nanoseconds, ?string $detail = null): void
     {
         if (self::$collector === null) return;
 
-        (self::$collector)($stage, $nanoseconds);
+        (self::$collector)($stage, $nanoseconds, $detail);
     }
 
     /**

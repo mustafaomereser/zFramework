@@ -564,12 +564,19 @@ Skip a model entirely with `$model->ignoreAnalyze = true`.
 Disabling the module stops recording regardless of config.
 
 ```php
-Recorder::begin()   Recorder::write()   Recorder::all()   Recorder::summary()
+Recorder::begin()   Recorder::write()   Recorder::all()   Recorder::summary(?array $records = null)
 Recorder::clear(): int          Recorder::directory(): string
+Recorder::parts(array $record): array        // boot, framework, controller, view: adds up to total_ms
+Recorder::takeRun(string $id): ?array        // the one Replay asked for, once
 
 Profiler::listen(?\Closure $collector)   Profiler::active(): bool
-Profiler::mark(string $stage, float $nanoseconds)
+Profiler::mark(string $stage, float $nanoseconds, ?string $detail = null)   // 'controller', 'view'; 'query' with its statement in debug
 ```
+
+`/profiling/replay` (debug only) runs a GET page again and plays its steps in slow motion, `?url=/posts` fills it in,
+`?record=<file>` plays a recorded one. Works with recording off: a request carrying `X-Profile-Run: <16 hex>` is
+recorded under `analysis/profiling/runs/` and `GET /profiling/replay/{id}` returns it as JSON once - usable from curl to
+see one request's stages and queries. Not under a long-running worker, which records nothing.
 
 `/profiling/queries` reads what the query analyzer recorded, from either `queryStore`, grouped by
 fingerprint with the most total time first, plus each index suggestion once (small tables hidden until
