@@ -1,7 +1,10 @@
 # Benchmark: zFramework 3.6.0
 
-The same small application, written once for each framework, on the same machine with the same database. Run on
-1 January 2027 by the author of zFramework, so read it with that in mind; the places where it loses are in here too.
+> **Measured on 1 January 2027**, with the versions of that day: zFramework 3.6.0, php-application-server 1.4.0, PHP 8.6,
+> Laravel 13, Laravel Go 0.1.1, Laravel Rust 0.1.0. All of them go on changing, and newer versions will give other numbers.
+
+The same small application, written once for each framework, on the same machine with the same database. It was run by the
+author of zFramework, so read it with that in mind; the places where it loses are in here too.
 
 **In short, on four cores:** zFramework on [php-application-server](https://github.com/mustafaomereser/php-application-server)
 answers 7,497 requests/s, Laravel Octane 674. Under PHP-FPM it is 4,916 against 575. Laravel Rust (6,896) and Laravel Go

@@ -4,7 +4,7 @@
 
 Everything a web application needs in one package: database, sign-in, queue, scheduler, mail, push notifications,
 certificates. Two Composer dependencies, and it runs on shared hosting as well as on a server of your own.
-[Benchmark](docs/benchmark.md)
+[Benchmark, 1 January 2027](docs/benchmark.md)
 
 ![PHP](https://img.shields.io/badge/PHP-%3E%3D8.2-blue)
 ![Version](https://img.shields.io/badge/version-3.7.0-green)
