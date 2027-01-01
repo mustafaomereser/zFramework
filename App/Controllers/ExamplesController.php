@@ -24,7 +24,11 @@ class ExamplesController extends Controller
      */
     public function index()
     {
-        return view('app.pages.examples.index');
+        $app = (string) (config('push-notification.default') ?: 'app');
+        return view('app.pages.examples.index', [
+            'pusher' => Pusher::available(),
+            'push'   => (string) config("push-notification.apps.$app.private_key") !== '',
+        ]);
     }
 
     /**

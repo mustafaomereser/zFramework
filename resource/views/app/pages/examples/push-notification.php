@@ -6,47 +6,46 @@ $signedIn = Auth::check();
 ?>
 @extends('app.main')
 @section('body')
-<div class="my-4">
-    <div class="d-flex align-items-end justify-content-between flex-wrap gap-2 mb-3">
+<div>
+    <div class="zf-head">
         <div>
-            <h1 class="h2 mb-1">Push notifications</h1>
-            <p class="text-secondary mb-0">Reach this browser after the tab is closed. Subscribe here, then send from here, from another tab, or from the terminal.</p>
+            <a href="{{ route('examples') }}" class="zf-back">← Examples</a>
+            <h1>Push notifications</h1>
+            <p>Reach this browser after the tab is closed. Subscribe here, then send from here, from another tab, or from the terminal.</p>
         </div>
-        <a href="{{ route('examples') }}" class="btn btn-sm border"><i class="fad fa-arrow-left me-1"></i> Examples</a>
     </div>
 
     <?php if (!$configured) : ?>
-    <div class="alert alert-warning">
+    <div class="zf-note">
         <b>Not configured.</b> Generate a key pair once - <code>php terminal push-notification keys <?= htmlspecialchars($app) ?></code> - and paste <code>public_key</code> and <code>private_key</code> into <code>config/push-notification.php</code> under <code>apps.<?= htmlspecialchars($app) ?></code>, with a <code>mailto:</code> subject. Then <code>php terminal db migrate</code> for the subscriptions table. No account with anyone is needed; the browser vendor delivers.
     </div>
     <?php endif ?>
 
-    <div class="alert alert-light border py-2">
-        <div class="d-flex flex-wrap align-items-center gap-3 small">
-            <span>browser: <b id="st-support">…</b></span>
-            <span>permission: <b id="st-permission">…</b></span>
-            <span>this browser: <b id="st-status">…</b></span>
-            <span>stored subscriptions: <b><?= (int) $stored ?></b><?= $signedIn ? ' · yours: <b>' . (int) $mine . '</b>' : '' ?></span>
-        </div>
+    <div class="zf-facts">
+        <span>browser <b id="st-support">…</b></span>
+        <span>permission <b id="st-permission">…</b></span>
+        <span>this browser <b id="st-status">…</b></span>
+        <span>stored subscriptions <b><?= (int) $stored ?></b></span>
+        <?php if ($signedIn) : ?><span>yours <b><?= (int) $mine ?></b></span><?php endif ?>
     </div>
 
-    <div class="row g-3">
+    <div class="row g-4">
 
         {{-- 1. Subscribe --}}
         <div class="col-lg-6">
             <div class="card zf-card h-100">
                 <div class="card-body">
-                    <h5 class="card-title"><i class="fad fa-bell-plus me-2 text-primary"></i>1. Subscribe this browser</h5>
-                    <p class="text-secondary small">Registers <code>/service-worker.js</code>, asks for permission (once - a "no" is not asked again until the user changes it in site settings), and stores the subscription with the topic <code>demo</code>. Chrome, Firefox, Edge, Safari 16.4+; https or localhost only.</p>
+                    <h2 class="card-title"><i class="fad fa-bell-plus me-2 text-secondary"></i>1. Subscribe this browser</h2>
+                    <p>Registers <code>/service-worker.js</code>, asks for permission (once - a "no" is not asked again until the user changes it in site settings), and stores the subscription with the topic <code>demo</code>. Chrome, Firefox, Edge, Safari 16.4+; https or localhost only.</p>
                     <div class="d-flex flex-wrap gap-2 mb-2">
-                        <button class="btn btn-primary btn-sm" id="sub-btn" <?= $configured ? '' : 'disabled' ?>><i class="fad fa-bell me-1"></i> Subscribe (topic: demo)</button>
-                        <button class="btn btn-outline-secondary btn-sm" id="unsub-btn" <?= $configured ? '' : 'disabled' ?>><i class="fad fa-bell-slash me-1"></i> Unsubscribe</button>
+                        <button class="btn btn-primary btn-sm" id="sub-btn" <?= $configured ? '' : 'disabled' ?>>Subscribe</button>
+                        <button class="btn btn-sm border" id="unsub-btn" <?= $configured ? '' : 'disabled' ?>>Unsubscribe</button>
                     </div>
                     <div class="zf-log" id="sub-log"><div class="text-secondary small">nothing yet</div></div>
                 </div>
-                <details class="card-footer small">
-                    <summary class="text-secondary">the code</summary>
-<pre class="mb-0"><code>&lt;script src="/assets/js/push-notification.js"&gt;&lt;/script&gt;
+                <details class="card-footer">
+                    <summary>Show the code</summary>
+<pre class="zf-code"><code>&lt;script src="/assets/js/push-notification.js"&gt;&lt;/script&gt;
 
 const result = await PushNotification.subscribe({ topics: ['demo'] });
 if (!result.status) console.log('not subscribed:', result.reason);   // unsupported | denied | no-key | rejected
@@ -61,8 +60,8 @@ await PushNotification.unsubscribe();</code></pre>
         <div class="col-lg-6">
             <div class="card zf-card h-100">
                 <div class="card-body">
-                    <h5 class="card-title"><i class="fad fa-paper-plane me-2 text-success"></i>2. Send</h5>
-                    <p class="text-secondary small">The server picks who: this browser's subscription, everything you own, whoever asked for the topic, or everyone. Close the tab first if you want to see the point.</p>
+                    <h2 class="card-title"><i class="fad fa-paper-plane me-2 text-secondary"></i>2. Send</h2>
+                    <p>The server picks who: this browser's subscription, everything you own, whoever asked for the topic, or everyone. Close the tab first if you want to see the point.</p>
                     <form id="send-form" class="mb-2">
                         <?= csrf() ?>
                         <div class="row g-2 mb-2">
@@ -71,17 +70,17 @@ await PushNotification.unsubscribe();</code></pre>
                         </div>
                         <input type="hidden" name="endpoint" id="endpoint">
                         <div class="d-flex flex-wrap gap-2">
-                            <button class="btn btn-success btn-sm" data-to="browser" <?= $configured ? '' : 'disabled' ?>>this browser</button>
-                            <button class="btn btn-outline-success btn-sm" data-to="user" <?= $configured && $signedIn ? '' : 'disabled' ?> title="<?= $signedIn ? 'every device you subscribed with' : 'sign in first' ?>">me, every device</button>
-                            <button class="btn btn-outline-success btn-sm" data-to="topic" <?= $configured ? '' : 'disabled' ?>>topic: demo</button>
-                            <button class="btn btn-outline-success btn-sm" data-to="all" <?= $configured ? '' : 'disabled' ?>>everyone</button>
+                            <button class="btn btn-primary btn-sm" data-to="browser" <?= $configured ? '' : 'disabled' ?>>This browser</button>
+                            <button class="btn btn-sm border" data-to="user" <?= $configured && $signedIn ? '' : 'disabled' ?> title="<?= $signedIn ? 'every device you subscribed with' : 'sign in first' ?>">Me, every device</button>
+                            <button class="btn btn-sm border" data-to="topic" <?= $configured ? '' : 'disabled' ?>>Topic demo</button>
+                            <button class="btn btn-sm border" data-to="all" <?= $configured ? '' : 'disabled' ?>>Everyone</button>
                         </div>
                     </form>
                     <div class="zf-log" id="send-log"><div class="text-secondary small">nothing yet</div></div>
                 </div>
-                <details class="card-footer small">
-                    <summary class="text-secondary">the code</summary>
-<pre class="mb-0"><code>PushNotification::toUser(Auth::id())->send(['title' => $title, 'body' => $body, 'url' => '/demo/push-notification']);
+                <details class="card-footer">
+                    <summary>Show the code</summary>
+<pre class="zf-code"><code>PushNotification::toUser(Auth::id())->send(['title' => $title, 'body' => $body, 'url' => '/demo/push-notification']);
 PushNotification::toTopic('demo')->send([...]);
 PushNotification::toAll()->send([...]);
 PushNotification::toSubscription($row)->send([...]);   // one known device
@@ -96,9 +95,9 @@ PushNotification::toSubscription($row)->send([...]);   // one known device
         <div class="col-12">
             <div class="card zf-card">
                 <div class="card-body">
-                    <h5 class="card-title"><i class="fad fa-terminal me-2 text-dark"></i>3. From anywhere else</h5>
-                    <p class="text-secondary small mb-2">A subscription is a row in <code>push_notification_subscriptions</code>; anything on the server can address it. Subscribe above, close this tab, then from a terminal:</p>
-<pre class="mb-0"><code>php terminal push-notification send <?= htmlspecialchars($app) ?> --title="Still here" --body="The tab is closed and this arrived" --all
+                    <h2 class="card-title"><i class="fad fa-terminal me-2 text-secondary"></i>3. From anywhere else</h2>
+                    <p>A subscription is a row in <code>push_notification_subscriptions</code>; anything on the server can address it. Subscribe above, close this tab, then from a terminal:</p>
+<pre class="zf-code"><code>php terminal push-notification send <?= htmlspecialchars($app) ?> --title="Still here" --body="The tab is closed and this arrived" --all
 php terminal push-notification test      # the encryption against the RFC 8291 vectors - run this first on a new server</code></pre>
                 </div>
             </div>

@@ -1,7 +1,7 @@
 @extends('app.main')
 @section('header')
 <style>
-    img {
+    .zf-main img {
         width: 100%;
         height: auto;
         border-radius: 5px;
@@ -10,7 +10,7 @@
 @endsection
 
 @section('body')
-<div class="container my-5">
+<div>
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
             <li class="breadcrumb-item"><a href="<?= route('blog.index') ?>">Blog</a></li>
@@ -52,12 +52,12 @@
         <div class="clearfix">
             <div class="float-start">
                 <div class="d-flex align-items-center gap-2">
-                    <button class="btn border btn-dark"><i class="fab fa-facebook me-1"></i> Share on Facebook</button>
-                    <button class="btn border btn-dark"><i class="fab fa-twitter me-1"></i> Tweet Post on Twitter</button>
+                    <button class="btn btn-sm border"><i class="fab fa-facebook me-1"></i> Share on Facebook</button>
+                    <button class="btn btn-sm border"><i class="fab fa-twitter me-1"></i> Tweet Post on Twitter</button>
                 </div>
             </div>
             <div class="float-end">
-                <button class="btn border btn-dark"><i class="fad fa-link me-1"></i> Copy Link</button>
+                <button class="btn btn-sm border"><i class="fad fa-link me-1"></i> Copy Link</button>
             </div>
         </div>
     </div>
@@ -80,11 +80,11 @@
                 </div>
                 <div class="float-end">
                     <div class="d-flex align-items-center gap-2">
-                        <a class="btn btn-dark" data-toggle="tooltip" title="Facebook"><i class="fab fa-facebook"></i></a>
-                        <a class="btn btn-dark" data-toggle="tooltip" title="Instagram"><i class="fab fa-instagram"></i></a>
-                        <a class="btn btn-dark" data-toggle="tooltip" title="Twitter"><i class="fab fa-twitter"></i></a>
-                        <a class="btn btn-dark" data-toggle="tooltip" title="Youtube"><i class="fab fa-youtube"></i></a>
-                        <a class="btn btn-dark" data-toggle="tooltip" title="Tiktok"><i class="fab fa-tiktok"></i></a>
+                        <a class="btn btn-sm border" data-toggle="tooltip" title="Facebook"><i class="fab fa-facebook"></i></a>
+                        <a class="btn btn-sm border" data-toggle="tooltip" title="Instagram"><i class="fab fa-instagram"></i></a>
+                        <a class="btn btn-sm border" data-toggle="tooltip" title="Twitter"><i class="fab fa-twitter"></i></a>
+                        <a class="btn btn-sm border" data-toggle="tooltip" title="Youtube"><i class="fab fa-youtube"></i></a>
+                        <a class="btn btn-sm border" data-toggle="tooltip" title="Tiktok"><i class="fab fa-tiktok"></i></a>
                     </div>
                 </div>
             </div>

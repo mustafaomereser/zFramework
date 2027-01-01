@@ -1,13 +1,13 @@
 @extends('app.main')
 @section('body')
-<div class="container my-5">
-    <div class="text-center">
-        <h1><?= $category['title'] ?></h1>
+<div>
+    <div>
+        <h1 class="h2"><?= $category['title'] ?></h1>
         <small><?= $category['description'] ?></small>
     </div>
 
     <?php if (count($posts['items'])) : ?>
-        <div style="margin-top: 100px;">
+        <div style="margin-top: 48px;">
             <div class="mb-2">
                 <h4>Category's Posts</h4>
             </div>
@@ -29,5 +29,4 @@
         </div>
     <?php endif ?>
 </div>
-<div class="page-space"></div>
 @endsection

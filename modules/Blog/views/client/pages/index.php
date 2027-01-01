@@ -1,41 +1,27 @@
 @extends('app.main')
 @section('body')
-<div class="container my-5">
-    <div class="text-center">
-        <h1><?= $title ?></h1>
-        <small>Your ultimate destination for the latest gaming news, useful tips, and comprehensive guides.</small>
+<div>
+    <div>
+        <h1 class="h2"><?= $title ?></h1>
+        <small class="text-muted">News, notes and guides.</small>
     </div>
 
     <?php if (count($featured_posts)) : ?>
-        <div style="margin-top: 100px;">
+        <div style="margin-top: 48px;">
             <div class="mb-2">
                 <h4>Featured Posts</h4>
             </div>
             <div>
                 <div class="row">
-                    <?php foreach ($featured_posts as $key => $post) : $author = $post['author']() ?>
+                    <?php foreach ($featured_posts as $post) : $author = $post['author']() ?>
                         <div class="col-md-4 col-12 mb-2">
-                            <div class="blog-item-2" style="--scale: <?= $key == 1 ? 1 : .9 ?>">
-                                <a href="<?= route('blog.show', ['id' => $post['slug']]) ?>" class="text-light">
-                                    <img src="<?= $post['image'] ?>" class="image" alt="<?= $post['title'] ?>">
-                                    <div class="background"></div>
-                                    <div class="content">
-                                        <div class="d-flex align-items-center gap-2 mb-2">
-                                            <small class="text-muted"><?= \zFramework\Core\Helpers\Date::format($post['created_at'], "F j, Y, g:i a") ?></small>
-                                            <span>•</span>
-                                            <div class="d-flex align-items-center gap-2">
-                                                <div style="line-height: 15px;">
-                                                    <div><?= $author['username'] ?></div>
-                                                    <small class="text-muted">Author</small>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="text-break">
-                                            <h5><?= $post['title'] ?></h5>
-                                        </div>
-                                    </div>
-                                </a>
-                            </div>
+                            <a href="<?= route('blog.show', ['id' => $post['slug']]) ?>" class="card zf-card h-100">
+                                <img src="<?= $post['image'] ?>" class="card-img-top" style="aspect-ratio: 16 / 9; object-fit: cover" alt="">
+                                <div class="card-body">
+                                    <h5 class="card-title text-break"><?= $post['title'] ?></h5>
+                                    <small class="text-muted"><?= $author['username'] ?> · <?= \zFramework\Core\Helpers\Date::format($post['created_at'], "F j, Y") ?></small>
+                                </div>
+                            </a>
                         </div>
                     <?php endforeach ?>
                 </div>
@@ -43,8 +29,10 @@
         </div>
     <?php endif ?>
 
-    <?php if (count($posts['items'])) : ?>
-        <div style="margin-top: 100px;">
+    <?php if (!count($posts['items']) && !count($featured_posts)) : ?>
+        <p class="text-muted mt-5">No posts yet.</p>
+    <?php elseif (count($posts['items'])) : ?>
+        <div style="margin-top: 48px;">
             <div class="mb-2">
                 <h4>Latest Posts</h4>
             </div>

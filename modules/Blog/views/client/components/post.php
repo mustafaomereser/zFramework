@@ -1,5 +1,5 @@
 <?php $author = $post['author']() ?>
-<div class="card mb-2">
+<div class="card mb-3">
     <div class="card-body">
         <div class="row align-items-center">
             <div class="col-md-2 col-12 mb-2">
@@ -13,14 +13,14 @@
                     <?php endforeach ?>
                 </div>
 
-                <a href="<?= route('blog.show', ['id' => $post['slug']]) ?>" class="text-light text-decoration-none">
-                    <div class="title mb-3"><?= $post['title'] ?></div>
+                <a href="<?= route('blog.show', ['id' => $post['slug']]) ?>" class="text-reset text-decoration-none">
+                    <div class="fs-5 fw-semibold mb-1"><?= $post['title'] ?></div>
                     <div class="content text-muted">
                         <?= \zFramework\Core\Facades\Str::limit(strip_tags($post['content']), 50) ?>
                     </div>
                 </a>
 
-                <div class="divider my-2"></div>
+                <div class="my-3"></div>
 
                 <div class="row align-items-center">
                     <div class="col-6">

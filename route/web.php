@@ -46,5 +46,7 @@ Route::middleware([App\Middlewares\Auth::class])->group(fn() => Route::any('/sig
 
 Route::get('/auth-content', [AuthController::class, 'content'])->name('auth-content');
 
+Route::get('/welcome/database', [WelcomeController::class, 'database'])->name('welcome.database');
+
 # Keep this last: it answers every one-segment address (/{id}), so a route below it is a 404.
 Route::resource('/', WelcomeController::class);

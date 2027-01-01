@@ -1,7 +1,7 @@
 @extends('app.main')
 
 @section('body')
-<div class="container my-5">
+<div>
     <div class="header clearfix mb-3">
         <div class="float-start">
             <h3 class="fw-bold">Blogs</h3>

@@ -1,15 +1,26 @@
 <?php
 
 use zFramework\Core\Facades\Lang;
+
+$layout_path = '/' . trim((string) parse_url(uri(), PHP_URL_PATH), '/');
+$layout_menu = ['/' => _l('lang.home-page'), route('examples') => _l('lang.examples')];
+foreach ($GLOBALS['menu'] ?? [] as $layout_item) $layout_menu[$layout_item['route']] = $layout_item['title'];
+$layout_active = function (string $url) use ($layout_path): bool {
+    $url = '/' . trim((string) parse_url($url, PHP_URL_PATH), '/');
+    return $url === $layout_path || ($url !== '/' && str_starts_with($layout_path, "$url/"));
+};
 ?>
 <!DOCTYPE html>
 <html lang="<?= Lang::$locale ?>" data-bs-theme="light">
 
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>zFramework</title>
+    <script>
+        // Before anything is drawn, or a dark page flashes white first.
+        document.documentElement.dataset.bsTheme = localStorage.getItem('zf-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    </script>
 
     <link rel="stylesheet" href="https://pro.fontawesome.com/releases/v5.15.4/css/all.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" />
@@ -19,67 +30,45 @@ use zFramework\Core\Facades\Lang;
 </head>
 
 <body>
-    <div class="container my-lg-5 my-2">
-        <div class="row align-items-center">
-            <div class="col-md-3 col-12 mb-md-0 mb-4">
-                <img src="/assets/images/zframework-transparent.png" alt="zFramework" class="w-100">
-            </div>
-            <div class="col-md-6 col-6">
-                <div class="d-flex align-items-center justify-content-center gap-2">
-                    <a class="btn btn-sm border" href="/">
-                        <i class="fad fa-home"></i> <?= _l('lang.home-page') ?>
-                    </a>
-                    <a class="btn btn-sm border" href="<?= route('examples') ?>">
-                        <i class="fad fa-flask"></i> <?= _l('lang.examples') ?>
-                    </a>
-                    <?php foreach ($GLOBALS['menu'] ?? [] as $module => $menu) : ?>
-                        <a class="btn btn-sm border" href="<?= $menu['route'] ?>">
-                            <i class="<?= $menu['icon'] ?>"></i> <?= $menu['title'] ?>
-                        </a>
-                    <?php endforeach ?>
+    <header class="zf-top">
+        <div class="zf-wrap">
+            <a href="/" class="zf-logo"><img src="/assets/images/zframework-transparent.png" alt="zFramework"></a>
+            <nav class="zf-nav">
+                <?php foreach ($layout_menu as $layout_url => $layout_title) : ?>
+                    <a href="<?= $layout_url ?>" <?= $layout_active($layout_url) ? 'class="active" aria-current="page"' : null ?>><?= $layout_title ?></a>
+                <?php endforeach ?>
+            </nav>
+            <div class="zf-tools">
+                <div id="auth-content"></div>
+                <div class="dropdown">
+                    <button class="btn btn-sm border dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="<?= _l('lang.languages') ?>"><?= strtoupper(Lang::currentLocale()) ?></button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        @foreach($lang_list as $lang)
+                        <li>
+                            <a class="dropdown-item {{ Lang::currentLocale() == $lang ? 'active' : null }}" href="{{ route('language', ['lang' => $lang]) }}">{{ config("languages.$lang") }}</a>
+                        </li>
+                        @endforeach
+                    </ul>
                 </div>
-            </div>
-            <div class="col-md-3 col-6">
-                <div class="d-flex align-items-center justify-content-md-end justify-content-center gap-2">
-                    <div id="auth-content"></div>
-
-                    <div class="btn-group">
-                        <button class="btn btn-sm border dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="width: 100px">
-                            {{ _l('lang.languages') }}
-                        </button>
-                        <ul class="dropdown-menu">
-                            @foreach($lang_list as $lang)
-                            <li>
-                                <a class="dropdown-item {{ Lang::currentLocale() == $lang ? 'active' : null }}" href="{{ route('language', ['lang' => $lang]) }}">
-                                    {{ config("languages.$lang") }}
-                                </a>
-                            </li>
-                            @endforeach
-                        </ul>
-                    </div>
-                </div>
+                <button class="btn btn-sm border" type="button" id="theme-toggle" aria-label="<?= _l('lang.theme') ?>" title="<?= _l('lang.theme') ?>"><i class="fas fa-adjust"></i></button>
             </div>
         </div>
+    </header>
 
+    <main class="zf-wrap zf-main">
         @yield('body')
+    </main>
 
-        <div class="row mb-3">
-            <div class="col-lg-6 col-12 mb-md-0 mb-3">
-                <div class="d-flex align-items-center justify-content-lg-start justify-content-center gap-2">
-                    <a href="/api/v1">API</a>
-                    <a href="https://github.com/mustafaomereser/zFramework" target="_blank">Github</a>
-                    <a href="https://docs.zframework.dev" target="_blank">Docs</a>
-                </div>
+    <footer class="zf-foot">
+        <div class="zf-wrap">
+            <div>
+                <a href="https://github.com/mustafaomereser/zFramework/blob/main/README.md" target="_blank">Docs</a>
+                <a href="https://github.com/mustafaomereser/zFramework" target="_blank">GitHub</a>
+                <a href="/api/v1">API</a>
             </div>
-            <div class="col-lg-6 col-12">
-                <div class="d-flex align-items-center justify-content-lg-end justify-content-center gap-2">
-                    <small data-toggle="tooltip" title="zFramework Version"><b>zFramework</b> v{{ FRAMEWORK_VERSION }}</small>
-                    <small data-toggle="tooltip" title="PHP Version">| <b>PHP</b> v{{ PHP_VERSION }}</small>
-                    <small data-toggle="tooltip" title="Current Project Version">| <b>APP</b> v{{ config('app.version') }}</small>
-                </div>
-            </div>
+            <div>zFramework {{ FRAMEWORK_VERSION }} · PHP {{ PHP_VERSION }} · App {{ config('app.version') }}</div>
         </div>
-    </div>
+    </footer>
 
     <div id="load-modals"></div>
 
@@ -89,6 +78,10 @@ use zFramework\Core\Facades\Lang;
     <script src="<?= asset('/assets/js/main.js') ?>"></script>
     <script src="<?= asset('/assets/libs/notify/script.js') ?>"></script>
     <script>
+        document.getElementById('theme-toggle').onclick = () => {
+            const html = document.documentElement;
+            localStorage.setItem('zf-theme', html.dataset.bsTheme = html.dataset.bsTheme === 'dark' ? 'light' : 'dark');
+        };
         $.showAlerts(<?= json_encode(\zFramework\Core\Facades\Alerts::get()) ?>);
     </script>
     @yield('footer')

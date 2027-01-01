@@ -15,7 +15,7 @@
                 </a>
             </li>
         <?php elseif ($page['type'] == 'dot') : ?>
-            <li><span>...</span></li>
+            <li class="page-item disabled"><span class="page-link">…</span></li>
         <?php endif ?>
     <?php endforeach ?>
 

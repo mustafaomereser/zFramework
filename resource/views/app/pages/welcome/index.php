@@ -1,75 +1,103 @@
 @extends('app.main')
 @section('body')
-<div class="my-4">
-
-    <div class="zf-hero text-center mb-4">
-        <h1 class="display-6 fw-semibold mb-2"><?= _l('lang.welcome') ?></h1>
-        <p class="lead text-secondary mb-3">A PHP framework that reads like Laravel and boots in a millisecond. Rows are arrays, the terminal is yours, nothing loads until it is used.</p>
-        <div class="d-flex justify-content-center flex-wrap gap-2">
-            <a href="{{ route('examples') }}" class="btn btn-dark"><i class="fad fa-flask me-1"></i> <?= _l('lang.examples') ?></a>
-            <a href="https://docs.zframework.dev" target="_blank" class="btn border"><i class="fad fa-book me-1"></i> Docs</a>
-            <a href="https://github.com/mustafaomereser/zFramework" target="_blank" class="btn border"><i class="fab fa-github me-1"></i> GitHub</a>
-        </div>
+<div class="zf-head">
+    <div>
+        <h1><?= _l('lang.start.title') ?></h1>
+        <p><?= _l('lang.start.lead') ?></p>
     </div>
+</div>
 
-    <div class="row g-3 mb-4">
-        <?php foreach ([
-            ['fad fa-route',            'Route',        'Groups, prefixes, throttling, resource controllers, dynamic route files, a route cache.'],
-            ['fad fa-database',         'Model & DB',   'One query builder over MySQL and PostgreSQL, relations, pivots, observers, migrations in both dialects.'],
-            ['fad fa-leaf',             'MongoDB',      'MongoModel beside the SQL models - relations that cross the store, atomic verbs, indexes.'],
-            ['fad fa-broadcast-tower',  'Live & push',  'Pusher Channels for the open page, web push for the closed one. No SDK on either.'],
-            ['fad fa-shield-check',     'Auth & Csrf',  'Cookie or Redis sessions, remember-me, api tokens, bcrypt - and a password change ends every session.'],
-            ['fad fa-layer-group',      'Cache & Queue', 'APCu + Redis, page cache with tags, a Redis job queue, work deferred past the response.'],
-            ['fad fa-terminal',         'Terminal',     'make, migrate, seed, tests, bench, state check, backups, AutoSSL, cPanel - one tool.'],
-            ['fad fa-vial',             'Tests',        'Its own runner: plain PHP files in tests/, one process each, a real server for the http ones.'],
-        ] as [$icon, $title, $text]) : ?>
-        <div class="col-md-6 col-lg-3">
-            <div class="card zf-card h-100">
-                <div class="card-body">
-                    <div class="zf-icon"><i class="<?= $icon ?>"></i></div>
-                    <h6 class="card-title mb-1"><?= $title ?></h6>
-                    <p class="card-text small text-secondary mb-0"><?= $text ?></p>
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card zf-card h-100">
+            <div class="card-body">
+                <h2 class="card-title mb-3"><?= _l('lang.start.setup') ?></h2>
+                <div class="zf-rows">
+                    <div>
+                        <div class="top">PHP <?= PHP_VERSION ?> <span class="zf-state <?= $missing ? 'bad' : 'ok' ?>"><?= _l($missing ? 'lang.start.missing' : 'lang.start.ready') ?></span></div>
+                        <?php if ($missing) : ?><div class="hint"><?= _l('lang.start.extensions') ?> <code><?= implode('</code> <code>', $missing) ?></code></div><?php endif ?>
+                    </div>
+                    <div>
+                        <div class="top"><?= _l('lang.start.key') ?> <span class="zf-state <?= $has_key ? 'ok' : 'bad' ?>"><?= _l($has_key ? 'lang.start.ready' : 'lang.start.missing') ?></span></div>
+                        <?php if (!$has_key) : ?><div class="hint"><code>php terminal security key</code></div><?php endif ?>
+                    </div>
+                    <div id="database">
+                        <div class="top"><?= _l('lang.start.database') ?> <span class="zf-state">…</span></div>
+                        <div class="hint" hidden></div>
+                    </div>
+                    <div>
+                        <div class="top"><?= _l('lang.start.debug') ?> <span class="zf-state <?= $debug ? 'warn' : 'ok' ?>"><?= _l($debug ? 'lang.start.on' : 'lang.start.off') ?></span></div>
+                        <?php if ($debug) : ?><div class="hint"><?= _l('lang.start.debug-hint') ?></div><?php endif ?>
+                    </div>
+                    <div>
+                        <div class="top"><?= _l('lang.start.edit') ?></div>
+                        <div class="hint"><code>route/web.php</code><br><code>resource/views/app/pages/welcome/index.php</code></div>
+                    </div>
                 </div>
             </div>
         </div>
-        <?php endforeach ?>
     </div>
 
-    <div class="card zf-card zf-terminal">
-        <div class="card-header d-flex align-items-center justify-content-between">
-            <span><i class="fad fa-terminal me-2"></i>Terminal</span>
-            <small class="text-secondary">the same <code>php terminal</code>, from the page - try <code>help</code></small>
-        </div>
-        <pre class="card-body mb-0" id="terminal-body">you can read for more information documention.</pre>
-        <div class="card-footer p-0">
+    <div class="col-lg-7">
+        <div class="zf-terminal">
+            <div class="bar">
+                <span><?= _l('lang.start.try') ?></span>
+                <?php foreach (['help', 'inspect ready', 'route list', 'db migrate', 'state check'] as $command) : ?>
+                    <button type="button" data-command="<?= $command ?>"><?= $command ?></button>
+                <?php endforeach ?>
+            </div>
+            <pre id="terminal-body" aria-live="polite"><?= _l('lang.start.terminal') ?></pre>
             <form id="terminal-form">
                 <?= csrf() ?>
-                <input type="text" name="command" class="form-control border-0 rounded-0 rounded-bottom" placeholder="Command to Helper Terminal." autocomplete="off">
+                <label for="terminal-input">php terminal</label>
+                <input type="text" name="command" id="terminal-input" autocomplete="off" autocapitalize="off" spellcheck="false">
             </form>
         </div>
     </div>
+</div>
+
+<div class="row g-4 mt-0">
+    <?php foreach ([
+        [route('examples'), 'fad fa-flask', 'examples', false],
+        ['https://github.com/mustafaomereser/zFramework/blob/main/README.md', 'fad fa-book', 'docs', true],
+        ['https://github.com/mustafaomereser/zFramework', 'fab fa-github', 'github', true],
+    ] as [$link, $icon, $key, $outside]) : ?>
+        <div class="col-md-4">
+            <a href="<?= $link ?>" <?= $outside ? 'target="_blank"' : null ?> class="card zf-card h-100">
+                <div class="card-body">
+                    <h2 class="card-title"><i class="<?= $icon ?> text-secondary me-2"></i><?= _l("lang.start.$key") ?></h2>
+                    <p class="mb-0"><?= _l("lang.start.$key-text") ?></p>
+                </div>
+            </a>
+        </div>
+    <?php endforeach ?>
 </div>
 @endsection
 
 @section('footer')
 <script>
-    // Command history like a shell: up/down walk it, a half-typed line is kept
-    // while browsing, and it survives a reload (localStorage, last 50).
-    (() => {
-        const input = document.querySelector('[name="command"]');
-        const key   = 'zf-terminal-history';
-        let history = [], cursor = 0, draft = '';
-        try { history = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) {}
-        cursor = history.length;
+    // Asked for after the page is drawn: a database that is down takes two seconds to say so.
+    $.get('<?= route("welcome.database") ?>', database => {
+        const row = $('#database');
+        row.find('.zf-state').addClass(database.ok ? 'ok' : 'bad').text(database.state);
+        if (database.hint) row.find('.hint').html(database.hint).removeAttr('hidden');
+    });
 
-        window.terminalHistory = command => {
-            command = command.trim();
-            if (!command) return;
+    (() => {
+        const input = document.getElementById('terminal-input'), body = document.getElementById('terminal-body');
+
+        // Up and down walk the last 50 commands, a half-typed one is kept meanwhile.
+        const key = 'zf-terminal-history';
+        let history = [], draft = '';
+        try { history = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { }
+        let cursor = history.length;
+
+        const remember = command => {
             if (history[history.length - 1] !== command) history.push(command);
             history = history.slice(-50);
-            cursor  = history.length;
-            draft   = '';
-            try { localStorage.setItem(key, JSON.stringify(history)); } catch (e) {}
+            cursor = history.length;
+            draft = '';
+            try { localStorage.setItem(key, JSON.stringify(history)); } catch (e) { }
         };
 
         input.addEventListener('keydown', e => {
@@ -80,13 +108,38 @@
             input.value = cursor === history.length ? draft : history[cursor];
             input.setSelectionRange(input.value.length, input.value.length);
         });
-    })();
 
-    $('#terminal-form').sbmt((form, btn) => {
-        terminalHistory($('[name="command"]').val());
-        $('[name="command"]').attr('disabled', 'true').addClass('disabled');
-        $('#terminal-body').html(`<div class="d-flex align-items-center justify-content-center h-100 w-100"><div><i class="fa fa-spin fa-spinner me-2"></i> <?= _l('lang.loading') ?></div></div>`);
-        $.post('<?= route("store") ?>', $.core.SToA(form), e => ($('[name="command"]').removeAttr('disabled').removeClass('disabled').val(null).focus(), $('#terminal-body').html(String(e).replace(/^(\s|<br\s*\/?>)+/i, '')).scrollTop(99999999999))).error_callback = e => $('#terminal-body').html(JSON.parse(e.responseText).message);
-    }).trigger('submit');
+        // A command from the row is written, not run: Enter is the visitor's.
+        document.querySelectorAll('[data-command]').forEach(button => button.onclick = () => {
+            input.value = button.dataset.command;
+            input.focus({ preventScroll: true });
+        });
+
+        const done = () => {
+            input.disabled = false;
+            input.focus({ preventScroll: true });
+            body.scrollTop = body.scrollHeight;
+        };
+
+        $('#terminal-form').sbmt(form => {
+            const command = input.value.trim();
+            if (!command) return;
+            remember(command);
+            const data = $.core.SToA(form);
+            input.disabled = true;
+            body.textContent = '<?= _l('lang.loading') ?>…';
+            $.post('<?= route("store") ?>', data, output => {
+                body.innerHTML = String(output).replace(/^(\s|<br\s*\/?>)+/i, '');
+                input.value = '';
+                done();
+                if (command === 'help') body.scrollTop = 0; // a manual is read from its first line
+            }).fail(e => {
+                let message = e.statusText;
+                try { message = JSON.parse(e.responseText).message; } catch (_) { }
+                body.textContent = message;
+                done();
+            });
+        });
+    })();
 </script>
 @endsection

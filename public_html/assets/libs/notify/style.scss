@@ -2,15 +2,15 @@
     display: flex;
     align-items: center;
     color: var(--bs-light);
-    width: 20vw;
+    width: 340px;
 
     position: fixed;
     right: 5px;
     z-index: 2000;
     bottom: 0;
 
-    padding: 7px;
-    border-radius: 5px;
+    padding: 12px 8px;
+    border-radius: 10px;
 
     transition: 200ms bottom ease-in, 100ms width ease-in;
 
@@ -36,6 +36,6 @@
 
 @media screen and (max-width: 980px) {
     .custom-notify {
-        width: 97vw;
+        width: calc(100vw - 10px);
     }
 }
