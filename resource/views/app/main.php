@@ -3,8 +3,10 @@
 use zFramework\Core\Facades\Lang;
 
 $layout_path = '/' . trim((string) parse_url(uri(), PHP_URL_PATH), '/');
-$layout_menu = ['/' => _l('lang.home-page'), route('examples') => _l('lang.examples')];
-foreach ($GLOBALS['menu'] ?? [] as $layout_item) $layout_menu[$layout_item['route']] = $layout_item['title'];
+$layout_menu = array_merge([
+    ['route' => '/', 'title' => _l('lang.home-page')],
+    ['route' => route('examples'), 'title' => _l('lang.examples')],
+], array_values($GLOBALS['menu'] ?? []));
 $layout_active = function (string $url) use ($layout_path): bool {
     $url = '/' . trim((string) parse_url($url, PHP_URL_PATH), '/');
     return $url === $layout_path || ($url !== '/' && str_starts_with($layout_path, "$url/"));
@@ -34,8 +36,8 @@ $layout_active = function (string $url) use ($layout_path): bool {
         <div class="zf-wrap">
             <a href="/" class="zf-logo"><img src="/assets/images/zframework-transparent.png" alt="zFramework"></a>
             <nav class="zf-nav">
-                <?php foreach ($layout_menu as $layout_url => $layout_title) : ?>
-                    <a href="<?= $layout_url ?>" <?= $layout_active($layout_url) ? 'class="active" aria-current="page"' : null ?>><?= $layout_title ?></a>
+                <?php foreach ($layout_menu as $layout_item) : $layout_module = $layout_item['module'] ?? null; $layout_here = $layout_active($layout_item['route']) ?>
+                    <a href="<?= $layout_item['route'] ?>" class="<?= ($layout_here ? 'active ' : null) . ($layout_module ? 'module' : null) ?>" <?= $layout_here ? 'aria-current="page"' : null ?> <?php if ($layout_module) : ?>data-toggle="tooltip" data-bs-placement="bottom" title="<?= _l('lang.from-module') . " modules/$layout_module" ?>"<?php endif ?>><?= $layout_item['title'] ?></a>
                 <?php endforeach ?>
             </nav>
             <div class="zf-tools">

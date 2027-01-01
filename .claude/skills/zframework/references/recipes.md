@@ -351,6 +351,8 @@ return [
 ```
 
 Disable a module with `'status' => false`.
+The framework adds `'module' => 'Shop'` (the folder) to each menu entry a callback creates; `app.main` colours those and
+names the folder in a tooltip. Do not set it yourself.
 Module views: `view('Shop.views.pages.index')` - the module segment is capitalised, as the directory is (Linux is case-sensitive).
 
 ---

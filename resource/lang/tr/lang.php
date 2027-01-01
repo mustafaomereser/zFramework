@@ -20,6 +20,7 @@ return [
     'terms'          => 'Kullanıcı Sözleşmesi Politikası',
     
     'loading'        => 'Yükleniyor',
+    'from-module'    => 'Modülden geliyor:',
     'theme'          => 'Açık ya da koyu',
 
     # Karşılama sayfası

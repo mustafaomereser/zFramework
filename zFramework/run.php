@@ -384,7 +384,13 @@ class Run
     {
         foreach (self::$modules as $module) {
             if (!$module['status']) continue;
-            if (isset($module['callback'])) $module['callback']();
+            if (!isset($module['callback'])) continue;
+
+            $menu = $GLOBALS['menu'] ?? [];
+            $module['callback']();
+            # Whose entry it is, for a layout that wants to say so.
+            foreach (array_diff_key($GLOBALS['menu'] ?? [], $menu) as $key => $item)
+                if (is_array($item)) $GLOBALS['menu'][$key] += ['module' => basename($module['path'])];
         }
         return new self();
     }

@@ -20,6 +20,7 @@ return [
     'terms'          => 'User Agreement Policy',
 
     'loading'        => 'Loading',
+    'from-module'    => 'Comes from a module:',
     'theme'          => 'Light or dark',
 
     # The welcome page

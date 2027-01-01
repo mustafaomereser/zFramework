@@ -2831,6 +2831,8 @@ back.
   `app` line to `"zFramework/Kernel/worker.php"` and restart the server, or it does not start.
 - **On Linux `make migration` and `make seeder` write to `database/migrations` and `database/seeders`.** They wrote to
   `Database/Migrations`, which `db migrate` does not read there; the same for `--module`. Move files you find in such a folder.
+- **A menu entry a module adds (`$GLOBALS['menu']`) carries `'module'`**, the folder it came from, so a layout can show it.
+  `app.main` does: those links are green and name the folder when pointed at.
 - `php terminal security key` creates the key of a new installation; it said there was one. `php terminal run` needs no
   `sockets` extension any more and takes port 8080 where 80 needs root.
 

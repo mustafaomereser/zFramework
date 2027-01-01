@@ -63,6 +63,12 @@ test('pages answer without warnings', function () use ($request) {
     }
 });
 
+test('a menu entry says which module it comes from', function () use ($request) {
+    [, , $body] = $request('/');
+    truthy(str_contains($body, 'modules/Blog"'), 'the Blog entry names its folder');
+    same(1, substr_count($body, 'modules/Hookshot'), 'and no entry names another one');
+});
+
 test('the session cookie carries HttpOnly and SameSite', function () use ($request) {
     [, $headers] = $request('/auth');
     if (!preg_match('/^Set-Cookie: (PHPSESSID[^\r\n]*)/mi', $headers, $m)) return; // already issued earlier in the jar
