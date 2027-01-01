@@ -62,7 +62,7 @@ class Run
         $now = microtime(true);
 
         \zFramework\Core\Profiler::watch($bootstrap_at ? [
-            ['boot', max(0, $bootstrap_at - $_SERVER['REQUEST_TIME_FLOAT']) * 1e9, 'PHP starts', [], $bootstrap_at],
+            ['boot', max(0, $bootstrap_at - $_SERVER['REQUEST_TIME_FLOAT']) * 1e9, 'web server and PHP, before the framework', [], $bootstrap_at],
             ['boot', ($now - $bootstrap_at) * 1e9, 'bootstrap.php', [], $now],
         ] : []);
     }
