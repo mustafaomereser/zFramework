@@ -124,7 +124,7 @@ class Run
      * Return the process to a state where it can serve an unrelated request.
      *
      * Under PHP-FPM this is free - the process dies and takes everything with it.
-     * Under a long-running server (RoadRunner, Swoole, a queue worker looping)
+     * Under a long-running server (php-application-server, a queue worker looping)
      * nothing dies, so anything left in a static is handed to the next request:
      * the previous visitor's identity, language, session or mail recipients.
      *
@@ -554,8 +554,8 @@ class Run
 
     /**
      * Output buffers that were open when handle() was called and are not the
-     * request's to close: a worker's own, and under it the one RoadRunner's package
-     * keeps so that a stray echo cannot reach its pipe.
+     * request's to close: a worker's own, and whatever is open
+     * under it.
      */
     public static int $outerBuffers = 0;
 
@@ -724,7 +724,7 @@ class Run
 
             # With debug off the handler ends in abort(500), a ResponseSignal thrown
             # from inside this catch. Under FPM the global exception handler sent
-            # it; under a worker it escaped handle() and RoadRunner answered with
+            # it; under a worker it escaped handle() and the server answered with
             # its own error page instead of the application's.
             try {
                 errorHandler($errorHandle);

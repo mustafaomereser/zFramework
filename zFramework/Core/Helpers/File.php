@@ -178,30 +178,6 @@ class File
     }
 
     /**
-     * PSR-7 uploads in the shape of $_FILES, `name[]` and `name[key]` fields included.
-     * @param array $uploads getUploadedFiles()
-     * @return array
-     */
-    public static function fromPsr(array $uploads): array
-    {
-        $read = [
-            'name'      => fn($file) => basename(str_replace('\\', '/', (string) $file->getClientFilename())),
-            'full_path' => fn($file) => (string) $file->getClientFilename(),
-            'type'      => fn($file) => (string) $file->getClientMediaType(),
-            'tmp_name'  => fn($file) => $file->getError() === UPLOAD_ERR_OK ? (string) $file->getStream()->getMetadata('uri') : '',
-            'error'     => fn($file) => $file->getError(),
-            'size'      => fn($file) => (int) $file->getSize(),
-        ];
-        $walk = function ($node, $get) use (&$walk) {
-            return is_array($node) ? array_map(fn($child) => $walk($child, $get), $node) : $get($node);
-        };
-
-        $files = [];
-        foreach ($uploads as $field => $node) foreach ($read as $key => $get) $files[$field][$key] = $walk($node, $get);
-        return $files;
-    }
-
-    /**
      * Send a file as a download response.
      * @param string $file  Path relative to public_dir
      */

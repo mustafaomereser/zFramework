@@ -127,7 +127,7 @@ README.md       107 KB full reference; section numbers below
 | A query repeating in a loop (N+1) | `/profiling/queries` names the line; **ask the user before fixing**, then follow `references/models.md` | §19 |
 | Query analysis (EXPLAIN, missing indexes) | `profiling.queryAnalyze`, `sqlDebug(true)` | §19 |
 | Profiling / recording real requests | `modules/Profiling` | §19 |
-| Long-running workers | php-application-server (`server.json`, `php terminal run server`) or RoadRunner, + `php terminal state check` | §20 |
+| Long-running workers | php-application-server (`server.json`, `php terminal run server`) + `php terminal state check` | §20 |
 | Routes that must not be cached | `route/dynamic/` | §1 |
 | Page caching, HTTP cache headers | `Page::` | §3.1 |
 | Application log | `Log::` | §8.3 |
@@ -508,7 +508,7 @@ compares them.
   and what each PDO option costs.
 - **`references/infrastructure.md`** — the application log, scheduled tasks, rate limiting,
   AutoSSL (ACME), the cPanel classes, the query analyzer,
-  profiling, RoadRunner workers and their state rules, `route/dynamic/`, backups, releases,
+  profiling, long-running workers and their state rules, `route/dynamic/`, backups, releases,
   error handling, the test harness (`php terminal tests`).
 - **`references/conventions.md`** — deliberate design decisions (leave them alone), known traps,
   performance notes.

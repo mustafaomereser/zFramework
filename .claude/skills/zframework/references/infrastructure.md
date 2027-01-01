@@ -596,21 +596,11 @@ that do not profile. Do not remove that guard.
 
 ---
 
-## RoadRunner / long-running workers
+## Long-running workers
 
-Config `.rr.yaml`, worker `zFramework/Kernel/worker.php`, which defines `ZF_WORKER`. So does
+`ZF_WORKER` is defined by `zFramework/Kernel/worker.php` (the application php-application-server runs) and by
 `php terminal queue work`: the constant means "this process outlives one unit of work", not
-"this is the HTTP worker".
-
-```bash
-php terminal run roadrunner          # serve
-php terminal run roadrunner reset    # reload workers - REQUIRED after a deploy
-php terminal run roadrunner workers  # pid, memory, requests served
-php terminal run roadrunner stop
-```
-
-**Do not suggest it for speed.** With opcache on the boot it saves is smaller than what it costs to hand
-a request to PHP and back: FPM answered about twice as many on the same cores (README §20).
+"this is the HTTP worker". RoadRunner is not supported since 3.7.0; do not suggest it.
 
 **For speed on an own Linux server: php-application-server** (README §20.1), PHP workers that nginx talks to directly:
 56,300 empty pages/s against 14,900 under FPM, 16,400 against 7,100 with 20 rows from MySQL. Needs `pcntl`, `posix`,
@@ -625,11 +615,7 @@ php terminal run server [serve|status|reload|stop]   # settings: server.json; re
 `max_connections`. A request over `request-timeout` (300 s) is killed: longer work goes to the queue, or calls
 `AppServer::timeout(0)` (no limit from there on; `'default'` puts it back; a class of the package from 1.3, not of the framework).
 
-Its application is `zFramework/Kernel/app-server.php`, which defines `ZF_WORKER` too; all of the following applies to it.
-
-The binary is looked up in the project root, then `zFramework/vendor/bin/`, then PATH.
-Keep it behind nginx in production (TLS + static files); same vhost as FPM with `proxy_pass`
-instead of `fastcgi_pass`.
+Its application is `zFramework/Kernel/worker.php`, `app` in `server.json`; up to 3.6 the file was called `app-server.php`.
 
 ### What changes for application code
 
@@ -651,7 +637,7 @@ instead of `fastcgi_pass`.
 - **`header()` and `setcookie()` do nothing under CLI**, which is what a worker runs as. Use
   `Response::header()` and `Cookie::set()` — the worker attaches them to the response. A direct
   `header()` call works under FPM and silently disappears here.
-- **Uploads**: `$_FILES` has PHP's shape (`File::fromPsr()`) and `File::upload()` works;
+- **Uploads**: `$_FILES` has PHP's shape and `File::upload()` works;
   `move_uploaded_file()` called directly refuses everything. `getallheaders()` is defined.
 - **Routes are registered at boot** — `route/web.php`, `route/api.php` and the modules',
   once. `route/dynamic/` is the exception and is re-read on every request in a worker too:
@@ -669,10 +655,6 @@ reports anything neither cleared nor declared as deliberate boot state in `Kerne
 Reads `App/` and `modules/` as well; there `# stays: why` at the end of the line keeps one.
 Not everything it reports is a bug — the route table and DB handles survive on purpose. Run it
 before a release and after adding a static to a framework class.
-
-`.rr.yaml` worth knowing: `pool.num_workers` ≈ cores × 2, `pool.max_jobs: 5000` recycles workers as
-leak insurance, `supervisor.max_worker_memory: 256`, `exec_ttl: 30s`, metrics on `127.0.0.1:2112`
-(watch the restart rate — a climbing one means a leak or a fatal loop).
 
 ---
 
@@ -741,7 +723,7 @@ app server 7,500.
 
 **Suggesting it.** When a piece of work is finished and the project is on its way to visitors,
 mention it once, in a sentence, even if no build was ever taken there. Do not press. **Not where the project
-runs under php-application-server or RoadRunner**: there it does nothing. If you do not know where it will run, ask
+runs under php-application-server**: there it does nothing. If you do not know where it will run, ask
 that first; `server.json` ships with every project and says nothing about it.
 
 - "Always take it": from then on take it yourself when the work is finished, as the last step.

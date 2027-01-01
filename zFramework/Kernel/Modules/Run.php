@@ -9,9 +9,7 @@ class Run
     /**
      * Run the project.
      * Usage: php terminal run [--host=0.0.0.0] [--port=8080]
-     * Usage: php terminal run roadrunner [serve|reset|workers|stop]
      * Usage: php terminal run server [serve|status|reload|stop]
-     * @param roadrunner (optional) run under RoadRunner instead of the dev server
      * @param server (optional) run under php-application-server, see server.json
      * @param --host (optional)
      * @param --port (optional)
@@ -19,7 +17,6 @@ class Run
      */
     public static function begin()
     {
-        if (strtolower((string) @Terminal::$commands[1]) === 'roadrunner') return self::roadrunner();
         if (strtolower((string) @Terminal::$commands[1]) === 'server') return self::server();
 
         chdir(config('app.public'));
@@ -81,94 +78,5 @@ class Run
         $pid = (int) @file_get_contents($file);
         if ($pid < 1 || !@posix_kill($pid, $action === 'stop' ? SIGTERM : SIGHUP)) return Terminal::text('[color=red]The server is not running, or it belongs to another user.[/color]');
         Terminal::text($action === 'stop' ? '[color=green]Stopping: running requests finish first.[/color]' : '[color=green]New workers are starting; the old ones finish their requests. If the new code does not start, the old workers stay - see the log.[/color]');
-    }
-
-    /**
-     * RoadRunner: serve, and manage the workers while it serves.
-     *
-     * Sub-commands (php terminal run roadrunner <sub>):
-     *   serve   (default) start the server in the foreground
-     *   reset   reload workers gracefully - what a deploy runs
-     *   workers show worker state: pid, memory, requests served
-     *   stop    stop the server
-     *
-     * @return mixed
-     */
-    private static function roadrunner()
-    {
-        $action = strtolower((string) (@Terminal::$commands[2] ?: 'serve'));
-        $binary = self::rrBinary();
-        $config = BASE_PATH . '/.rr.yaml';
-
-        if (!$binary) {
-            Terminal::text("[color=red]RoadRunner binary not found.[/color]");
-            Terminal::text("[color=dark-gray]Download it into the project root:[/color]");
-            Terminal::text("[color=yellow]  ./vendor/bin/rr get-binary[/color]   [color=dark-gray]or grab a release from github.com/roadrunner-server/roadrunner[/color]");
-            return;
-        }
-
-        if (!is_file($config)) return Terminal::text("[color=red].rr.yaml not found in " . BASE_PATH . "[/color]");
-
-        if ($action === 'serve') {
-            if (!self::rrDependencies()) return;
-
-            if ($workers = Terminal::$parameters['--workers'] ?? null) Terminal::text("[color=dark-gray]Override: $workers workers (edit .rr.yaml to make it permanent)[/color]");
-
-            Terminal::text("[color=green]Starting RoadRunner[/color] [color=dark-gray](ctrl+c to stop)[/color]");
-            Terminal::text("[color=dark-gray]Workers boot the application once and serve requests in a loop.[/color]");
-            Terminal::text("[color=yellow]After deploying new code run: php terminal run roadrunner reset[/color]\n");
-
-            passthru(escapeshellarg($binary) . " serve -c " . escapeshellarg($config) . ($workers ? " -o http.pool.num_workers=$workers" : ''));
-            return;
-        }
-
-        $commands = [
-            'reset'   => ['reset', 'Workers reloaded - each finished its current request first.'],
-            'workers' => ['workers -i', null],
-            'stop'    => ['stop', 'RoadRunner stopped.'],
-        ];
-
-        if (!isset($commands[$action])) return Terminal::text("[color=red]Unknown sub-command `$action`. Use: serve, reset, workers, stop.[/color]");
-
-        [$argument, $done] = $commands[$action];
-        passthru(escapeshellarg($binary) . " $argument -c " . escapeshellarg($config), $status);
-
-        if ($status !== 0) return Terminal::text("[color=red]Command failed - is RoadRunner running?[/color]");
-        if ($done) Terminal::text("[color=green]{$done}[/color]");
-    }
-
-    /**
-     * Locate the RoadRunner binary.
-     * @return string|null
-     */
-    private static function rrBinary(): ?string
-    {
-        $windows = str_starts_with(strtolower(PHP_OS_FAMILY), 'win');
-
-        foreach (
-            [
-                BASE_PATH . '/rr' . ($windows ? '.exe' : ''),
-                BASE_PATH . '/zFramework/vendor/bin/rr' . ($windows ? '.exe' : ''),
-            ] as $candidate
-        ) if (is_file($candidate)) return $candidate;
-
-        # Fall back to whatever is on PATH.
-        $which = @shell_exec(($windows ? 'where rr' : 'command -v rr') . ' 2>' . ($windows ? 'nul' : '/dev/null'));
-        $which = trim((string) strtok((string) $which, "\n"));
-
-        return strlen($which) ? $which : null;
-    }
-
-    /**
-     * Are the PHP-side RoadRunner packages installed?
-     * @return bool
-     */
-    private static function rrDependencies(): bool
-    {
-        if (class_exists('Spiral\RoadRunner\Worker') && class_exists('Nyholm\Psr7\Factory\Psr17Factory')) return true;
-
-        Terminal::text("[color=red]RoadRunner PHP packages are missing.[/color]");
-        Terminal::text("[color=yellow]  composer require spiral/roadrunner-http spiral/roadrunner-worker nyholm/psr7[/color]");
-        return false;
     }
 }

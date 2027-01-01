@@ -48,8 +48,8 @@ class Response
      * Send a response header, or collect it when there is nothing to send to.
      *
      * Under FPM this is header(). Under the CLI SAPI - which is what a
-     * RoadRunner worker runs as - header() is silently ignored, so the value is
-     * kept here and the worker attaches it to the PSR-7 response instead.
+     * long-running worker runs as - header() is silently ignored, so the value is
+     * kept here and the worker attaches it to the response instead.
      *
      * Framework code should go through this rather than header() directly, or
      * the header will vanish in a long-running worker.

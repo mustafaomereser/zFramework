@@ -17,7 +17,7 @@ if ($framework['x-powered-by'] ?? $app_config['x-powered-by'] ?? true) header("X
 // request so it still applies when something fatals before that, and so
 // Response::cache() can replace it from a controller.
 //
-// header() is a no-op under the CLI SAPI, which is what a RoadRunner worker
+// header() is a no-op under the CLI SAPI, which is what a long-running worker
 // runs as; there Response::headers() supplies the same default.
 if (PHP_SAPI !== 'cli') {
     header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");

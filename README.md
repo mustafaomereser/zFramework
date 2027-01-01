@@ -64,7 +64,7 @@ of you re-explaining it every session, or watching it hand-write a feature that 
   references/api.md              exact signatures for every facade, helper, DB method and job
   references/recipes.md          end-to-end recipes: CRUD, protected area, API, module, upload, push, production
   references/config.md           every key in every config file, and what each PDO option costs
-  references/infrastructure.md   AutoSSL, cPanel, query analyzer, RoadRunner workers, backups, error handling
+  references/infrastructure.md   AutoSSL, cPanel, query analyzer, long-running workers, backups, error handling
   references/conventions.md      settled decisions, known traps, performance notes
   references/routing.md          groups, parameters, ordering, the route cache
   references/models.md           models, migrations, observers, relations
@@ -124,7 +124,7 @@ replacement for it.
 - [17. AutoSSL](#17-autossl)
 - [18. cPanel](#18-cpanel)
 - [19. Going to Production](#19-going-to-production)
-- [20. RoadRunner](#20-roadrunner)
+- [20. Long-running workers](#20-long-running-workers)
   - [20.1. php-application-server](#201-php-application-server)
 - [21. Push Notifications](#21-push-notifications)
 - [22. Pusher Channels](#22-pusher-channels)
@@ -1821,7 +1821,7 @@ flowchart TB
 
 An `abort()` or `redirect()` from the module callbacks on sends that response straight away; an
 exception goes to `errorHandler()`. Under FPM the buffer `handle()` opened stays open until shutdown:
-the session cookie needs the headers unsent. Under a RoadRunner worker `boot()` runs once for the
+the session cookie needs the headers unsent. Under a long-running worker (§20) `boot()` runs once for the
 process and the global middlewares run again on every request.
 
 ---
@@ -2766,6 +2766,14 @@ unchanged, and `--rollback` put 3.1.2 back.
 report flagged. If something is wrong, `php terminal update --rollback` puts the previous core
 back.
 
+### Upgrading to 3.7.0
+
+- **RoadRunner support is removed**: `php terminal run roadrunner`, `.rr.yaml`, its worker and `File::fromPsr()`. It was
+  no faster than FPM; php-application-server (§20.1) does the same job 2-5 times faster. If you run
+  RoadRunner, stay on 3.6 or move to it.
+- **`zFramework/Kernel/app-server.php` is now `zFramework/Kernel/worker.php`.** `update` does not write to `server.json`: change its
+  `app` line to `"zFramework/Kernel/worker.php"` and restart the server, or it does not start.
+
 ### Upgrading to 3.6.0
 
 What behaves differently in a project that changes nothing:
@@ -3114,7 +3122,7 @@ If one differs, the build is removed.
 - `update` removes it, and says to take a new one.
 - An error inside it is reported with the source file and line. PHP's own warnings name the build;
   `build where` translates those.
-- The terminal, cron scripts and long-running workers (php-application-server, RoadRunner) do not use it.
+- The terminal, cron scripts and long-running workers (php-application-server) do not use it.
 
 ---
 
@@ -3171,7 +3179,7 @@ Response::stream(function () use ($orders) {
 - Up to the first `yield` it is an ordinary page: `abort()`, `redirect()`, an exception, cookies and the session work.
   After it they are too late; an error is logged and ends the response.
 - If the visitor leaves, the work stops at the next part. `ignore_user_abort(true)` as its first line lets it finish.
-- It works under FPM, `php -S` and php-application-server. RoadRunner gets the parts in one piece. `Page::cache()` does not
+- It works under FPM, `php -S` and php-application-server. `Page::cache()` does not
   store it, and the process is taken until the last part.
 - nginx passes the parts on at once, the header `X-Accel-Buffering: no` is set. Apache and a CDN may still collect them.
 
@@ -3920,80 +3928,22 @@ to almost nobody.
 
 ---
 
-## 20. RoadRunner
+## 20. Long-running workers
 
 **Optional.** zFramework runs on PHP-FPM, shared hosting and the built-in dev
-server exactly as before — `public_html/index.php` is still the entry point and
-nothing on this page is required. RoadRunner is an alternative application
-server for when a single machine has to do more.
+server as it is — `public_html/index.php` is the entry point and nothing on this page is required.
 
-### Why
-
-Under FPM every request rebuilds the application: include the framework, load
-the providers, register the routes, then answer. RoadRunner boots once and keeps
-the process alive, so a request only costs the request.
+Under FPM every request rebuilds the application: include the framework, load the providers, register the
+routes, then answer. A long-running worker boots once and keeps the process alive, so a request only costs
+the request. The server for that is php-application-server (§20.1); `php terminal queue work` is such a process too.
 
 ```
-FPM          : boot + handle, per request
-RoadRunner   : boot once, then handle only
+FPM      : boot + handle, per request
+Worker   : boot once, then handle only
 ```
 
-**Measure before you move.** With opcache on, that boot is a fraction of a millisecond, and
-RoadRunner spends more than it saves passing the request to PHP and back. On the same four cores an
-empty API answer did 20,700 req/s under FPM and 8,300 under RoadRunner; one row from MySQL, 8,400
-and 4,100. It pays when your own application has something expensive to load once, not for the
-framework's sake. What does pay on a server of your own is §20.1: the same idea without the hand-over.
-
-### Running it
-
-**1. PHP packages.** They are suggestions rather than requirements, because they
-need `ext-sockets`, which the framework itself does not — pulling
-them in by default would break installs on hosts that cannot run RoadRunner
-anyway.
-
-```bash
-composer require spiral/roadrunner-cli spiral/roadrunner-http spiral/roadrunner-worker nyholm/psr7
-```
-
-`spiral/roadrunner-cli` is what provides the `rr` helper below — without it
-there is no `get-binary` command.
-
-**2. The server binary.** RoadRunner itself is a single Go executable, not a PHP
-package. `get-binary` downloads the right build for your platform into the
-project root (`rr` on Linux/macOS, `rr.exe` on Windows, ~64 MB):
-
-```bash
-php zFramework/vendor/bin/rr get-binary
-```
-
-Note the path: this project sets `vendor-dir` to `zFramework/vendor/`, so it is
-not the usual `./vendor/bin/rr`. On Windows the file has no shebang, hence the
-leading `php`. Alternatively grab a release from
-[github.com/roadrunner-server/roadrunner](https://github.com/roadrunner-server/roadrunner/releases)
-and drop the binary in the project root yourself.
-
-The binary is gitignored — it is platform specific, so each machine fetches its
-own.
-
-**3. Run it.**
-
-```bash
-php terminal run roadrunner         # serve
-php terminal run roadrunner reset   # reload workers - run this after a deploy
-php terminal run roadrunner workers # pid, memory, requests served
-php terminal run roadrunner stop
-```
-
-`run roadrunner` looks for the binary in the project root, then in
-`zFramework/vendor/bin/`, then on PATH, and tells you what is missing if it
-cannot find it or the PHP packages.
-
-Configuration is `.rr.yaml`; the worker is `zFramework/Kernel/worker.php`. Keep
-RoadRunner behind nginx in production and let nginx handle TLS and static files —
-the same vhost as with FPM, `proxy_pass` instead of `fastcgi_pass`.
-
-`reset` is the one to remember: workers hold the old code in memory until they
-are told otherwise, so a deploy that skips it serves the previous version.
+Workers hold the old code in memory until they are told otherwise: a deploy that does not end in
+`php terminal run server reload` serves the previous version.
 
 ### What changes for your code
 
@@ -4060,7 +4010,7 @@ FPM is unchanged. Avoid `die()`/`exit` in application code for the same reason.
 **`header()` and `setcookie()` do nothing under CLI**, which is what a worker
 runs as. `Response::header()` and `Cookie::set()` collect them instead and the
 worker attaches them to the response. Calling PHP's `header()` directly works
-under FPM and silently disappears under RoadRunner.
+under FPM and silently disappears under a worker.
 
 **Uploads and headers read as under FPM.** `$_FILES` is filled in PHP's own shape and
 `File::upload()` stores from it; `move_uploaded_file()` itself refuses everything under
@@ -4091,9 +4041,8 @@ retried.
 - [ ] No `die()` / `exit` in application code
 - [ ] `header()` / `setcookie()` calls replaced with `Response::header()` / `Cookie::set()`
 - [ ] Conditional routes moved to middleware
-- [ ] `max_jobs` and `max_worker_memory` set in `.rr.yaml` — a worker recycled
-      periodically bounds any leak you missed
-- [ ] Deploy script runs `run roadrunner reset`
+- [ ] `max-requests` set in `server.json` — a worker recycled periodically bounds any leak you missed
+- [ ] Deploy script runs `php terminal run server reload`
 - [ ] Watched in staging: a rising worker restart rate means a leak or a fatal loop
 
 A useful test: send two requests as different users through the same worker and
@@ -4102,8 +4051,7 @@ assert the second response contains nothing of the first.
 ### 20.1. php-application-server
 
 [php-application-server](https://github.com/mustafaomereser/php-application-server) keeps the application
-in memory as RoadRunner does, but it is PHP itself: nginx talks to the worker directly and nothing is handed
-over. On the same four cores, 4 workers, FPM with `php terminal build`:
+in memory and is PHP itself: nginx talks to the worker directly. On the same four cores, 4 workers, FPM with `php terminal build`:
 
 | requests/s | PHP-FPM | php-application-server |
 |---|---|---|
@@ -4128,7 +4076,7 @@ Settings are in `server.json` in the project root:
 
 ```json
 {
-    "app": "zFramework/Kernel/app-server.php",
+    "app": "zFramework/Kernel/worker.php",
     "listen": "127.0.0.1:8080",
     "workers": 4,
     "max-workers": 32,

@@ -124,7 +124,7 @@ findings.
   `Facades/Redis.php` from loading at all. When adding new statics, update the allowlist in
   `State.php`.
 - `$GLOBALS['framework_config']` is read once during bootstrap; `Config::framework()` inherits it.
-- If long-running workers (RoadRunner) are a target: `php terminal state check` reports statics
+- If long-running workers (php-application-server) are a target: `php terminal state check` reports statics
   that leak across requests — give every class that adds a static a `flushRequestState()`.
 
 ## Keeping this skill current

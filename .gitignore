@@ -14,12 +14,6 @@ config/crypt.php
 analysis
 CLAUDE.md
 
-# RoadRunner binary - fetched per machine with `./vendor/bin/rr get-binary`,
-# ~64MB and platform specific.
-rr
-rr.exe
-.rr.pid
-
 # denetim calisma dosyalari - repoda tutulmuyor
 backlog.md
 denenecek.md

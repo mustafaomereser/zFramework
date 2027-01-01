@@ -3,7 +3,7 @@
 /**
  * php terminal tests run worker
  *
- * What differs under RoadRunner, where PHP runs on the CLI SAPI: request headers
+ * What differs under a long-running worker, where PHP runs on the CLI SAPI: request headers
  * and uploaded files. The worker itself is not started here.
  */
 
@@ -11,15 +11,6 @@ use zFramework\Core\Helpers\File;
 
 define('ZF_WORKER', true);
 
-$upload = fn(string $name, string $path, int $error = UPLOAD_ERR_OK) => new class($name, $path, $error) {
-    public function __construct(private string $name, private string $path, private int $error) {}
-    public function getClientFilename() { return $this->name; }
-    public function getClientMediaType() { return 'text/plain'; }
-    public function getError() { return $this->error; }
-    public function getSize() { return $this->error ? 0 : filesize($this->path); }
-    public function getStream() { return $this->error ? throw new RuntimeException('no stream') : $this; }
-    public function getMetadata($key) { return $key === 'uri' ? $this->path : null; }
-};
 $temporary = function (string $content): string {
     file_put_contents($path = tempnam(sys_get_temp_dir(), 'zf_test_up'), $content);
     Test::cleanup(fn() => @unlink($path));
@@ -34,22 +25,11 @@ test('the API middleware answers without getallheaders()', function () {
     same(true, (new App\Middlewares\API)->attempt());
 });
 
-test('uploads take the shape of $_FILES', function () use ($upload, $temporary) {
-    $path  = $temporary('one');
-    $files = File::fromPsr([
-        'image'   => $upload('../a.txt', $path),
-        'empty'   => $upload('', '', UPLOAD_ERR_NO_FILE),
-        'gallery' => [$upload('b.txt', $path), $upload('c.txt', $path)],
-    ]);
-
-    same(['name' => 'a.txt', 'full_path' => '../a.txt', 'type' => 'text/plain', 'tmp_name' => $path, 'error' => 0, 'size' => 3], $files['image']);
-    same(['', UPLOAD_ERR_NO_FILE], [$files['empty']['tmp_name'], $files['empty']['error']]);
-    same(['b.txt', 'c.txt'], $files['gallery']['name']);
-    same([$path, $path], $files['gallery']['tmp_name']);
-});
-
-test('File::upload() stores what the worker received', function () use ($upload, $temporary, $target) {
-    $_FILES = File::fromPsr(['one' => $upload('a.txt', $temporary('one')), 'many' => [$upload('b.txt', $temporary('two')), $upload('c.txt', $temporary('three'))]]);
+test('File::upload() stores what the worker received', function () use ($temporary, $target) {
+    $_FILES = [
+        'one'  => ['name' => 'a.txt', 'type' => 'text/plain', 'tmp_name' => $temporary('one'), 'error' => 0, 'size' => 3],
+        'many' => ['name' => ['b.txt', 'c.txt'], 'type' => ['text/plain', 'text/plain'], 'tmp_name' => [$temporary('two'), $temporary('three')], 'error' => [0, 0], 'size' => [3, 5]],
+    ];
 
     $path = File::upload($target, $_FILES['one'], ['accept' => ['txt']]);
     same('one', file_get_contents(public_dir($path)));
@@ -85,7 +65,7 @@ test('the request id: the one sent if it is fit for a log, one of our own otherw
     }
 });
 
-test('an error page reaches the visitor through the buffer RoadRunner keeps under ours', function () {
+test('an error page reaches the visitor through a buffer that was open under ours', function () {
     $config = $GLOBALS['framework_config'] ?? null;
     $routes = (new ReflectionClass(\zFramework\Run::class))->getProperty('bootRoutes');
     $table  = $routes->getValue();
@@ -101,7 +81,7 @@ test('an error page reaches the visitor through the buffer RoadRunner keeps unde
             $GLOBALS['framework_config'] = ['debug' => (bool) $debug, 'error' => ['logging' => false, 'stream' => false]] + (include BASE_PATH . '/config/framework.php');
             \zFramework\Core\Facades\Config::clearCache(); # read once per process: without this the lines above change nothing
             $level = ob_get_level();
-            ob_start(); # RoadRunner's
+            ob_start(); # not ours
             ob_start(); # worker.php's
             \zFramework\Run::handle();
             $body = (string) ob_get_clean();

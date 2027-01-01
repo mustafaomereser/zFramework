@@ -571,7 +571,7 @@ Working demo: `/demo/pusher` (`App/Controllers/ExamplesController.php`, routes `
 `pusher.examples`, `pusher.examples.send`; the path is `/demo` because XAMPP proxies `/examples`).
 Usage: `references/recipes.md` §16 and README §22.
 
-### AutoSSL, cPanel, Query Analyzer, RoadRunner
+### AutoSSL, cPanel, Query Analyzer, workers
 Signatures live in `references/infrastructure.md` — it covers ACME certificate issuance
 (http-01 and dns-01/wildcard), the eight cPanel classes, query analysis, the worker runtime and
 its state rules, backups and releases.
@@ -656,7 +656,6 @@ php terminal pusher test {app} {channel} {event}   # send one event now; `-` for
 php terminal security key [--regen]
 php terminal release make [--name=x] [--date=Y-m-d] [--minify]
 php terminal run [--host=0.0.0.0] [--port=8080] [--opcache]
-php terminal run roadrunner serve|reset|workers|stop
 php terminal run server serve|status|reload|stop   # serve --watch while developing; php-application-server, settings in server.json
 php terminal bench run                  # request cost measurement
 php terminal bench web --url=https://x  # opcache + FPM processes of the site itself

@@ -9,7 +9,7 @@ use zFramework\Run;
  * `php terminal state check` - finds static properties that would leak from one
  * request into the next under a long-running worker.
  *
- * Only matters for RoadRunner and similar: under PHP-FPM the process dies after
+ * Only matters there (php-application-server): under PHP-FPM the process dies after
  * each request and takes its statics with it. Where it does matter, a static
  * left holding request data hands it to the next visitor - their identity,
  * language, or the error views an admin page selected.
