@@ -46,6 +46,8 @@
     --bs-secondary-bg: var(--zf-soft);
     --bs-tertiary-bg: var(--zf-soft);
     --bs-code-color: var(--zf-text);
+    --bs-border-radius: 9px;
+    --bs-border-radius-sm: 8px;
 }
 
 body {
@@ -63,6 +65,7 @@ body {
 h1, h2, h3, h4, h5, h6 { letter-spacing: -.015em; font-weight: 600; }
 a { color: var(--zf-accent); text-decoration: none; }
 a:hover { color: var(--zf-accent); text-decoration: underline; }
+p a:not(.btn), .hint a, .zf-note a { text-decoration: underline; text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--zf-accent); outline-offset: 2px; }
 code { font-family: var(--zf-mono); font-size: .88em; color: inherit; background: var(--zf-soft); border-radius: 5px; padding: .12em .35em; overflow-wrap: anywhere; }
 pre code { background: none; padding: 0; overflow-wrap: normal; }
@@ -131,6 +134,8 @@ pre code { background: none; padding: 0; overflow-wrap: normal; }
 .btn.border:not(.btn-dark):hover { background: var(--zf-soft); border-color: var(--zf-line-2) !important; }
 .form-control, .form-select { background: var(--zf-card); border-color: var(--zf-line-2); border-radius: 9px; font-size: 15px; }
 .form-control-sm { font-size: 14px; }
+/* Bootstrap squares what is not the first child, and a hidden input counts as one. */
+.input-group > [type="hidden"] + .form-control { border-top-left-radius: 8px !important; border-bottom-left-radius: 8px !important; }
 .form-control:focus { background: var(--zf-card); border-color: var(--zf-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--zf-accent) 22%, transparent); }
 .form-control::placeholder { color: var(--zf-muted); opacity: .8; }
 .form-label { font-size: 13.5px; font-weight: 500; margin-bottom: 5px; }
@@ -161,12 +166,13 @@ a.zf-card .zf-go { color: var(--zf-accent); font-size: 14px; font-weight: 500; }
 .zf-state.bad { color: var(--zf-bad); }
 
 /* The terminal is dark in both themes */
-.zf-terminal { background: #141517; border: 1px solid #2c2e33; border-radius: 14px; overflow: hidden; color: #d7d9dd; display: flex; flex-direction: column; height: 100%; min-height: 440px; }
+.zf-terminal { background: #141517; border: 1px solid #2c2e33; border-radius: 14px; overflow: hidden; color: #d7d9dd; display: flex; flex-direction: column; }
 .zf-terminal .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 14px; border-bottom: 1px solid #2c2e33; }
 .zf-terminal .bar span { font-size: 13px; color: #a5a9b1; margin-right: 6px; }
 .zf-terminal .bar button { border: 1px solid #34373d; background: none; color: #c6c9cf; border-radius: 7px; font: 12.5px var(--zf-mono); padding: 4px 9px; }
 .zf-terminal .bar button:hover { background: #24262a; color: #fff; }
-.zf-terminal pre { flex: 1 1 0; min-height: 300px; margin: 0; padding: 16px; overflow: auto; font-size: 13px; line-height: 1.5; color: inherit; }
+.zf-terminal pre { height: 84px; white-space: pre-wrap; transition: height .25s ease-out; margin: 0; padding: 16px; overflow: auto; font-size: 13px; line-height: 1.5; color: inherit; }
+.zf-terminal.used pre { height: min(430px, 60vh); white-space: pre; }
 .zf-terminal form { display: flex; align-items: center; border-top: 1px solid #2c2e33; padding: 0 16px; font: 13.5px var(--zf-mono); }
 .zf-terminal label { color: #8b9098; white-space: nowrap; }
 .zf-terminal input[type="text"] { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: #fff; font: inherit; padding: 14px 0 14px 9px; }
@@ -200,5 +206,6 @@ a.zf-card .zf-go { color: var(--zf-accent); font-size: 14px; font-weight: 500; }
     .zf-head h1 { font-size: 25px; }
     .zf-hero { grid-template-columns: 1fr; gap: 0; margin-top: 0; }
     .zf-hero .zf-orbit { order: -1; }
+    .zf-checks { grid-template-columns: 1fr 1fr; gap: 20px; }
     .zf-orbit { height: 300px; font-size: 26px; margin: -10px -20px 8px; overflow: hidden; }
 }

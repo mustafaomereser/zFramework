@@ -123,6 +123,7 @@
             remember(command);
             const data = $.core.SToA(form);
             input.disabled = true;
+            body.parentElement.classList.add('used'); // it takes its room when there is something to show
             body.textContent = '<?= _l('lang.loading') ?>…';
             $.post('<?= route("store") ?>', data, output => {
                 body.innerHTML = String(output).replace(/^(\s|<br\s*\/?>)+/i, '');
