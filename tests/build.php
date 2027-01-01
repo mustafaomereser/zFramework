@@ -25,6 +25,7 @@ file_put_contents("$root/zFramework/vendor/autoload.php", '<?php require_once ' 
 file_put_contents("$root/route/dynamic/zf_test.php", '<?php
 use zFramework\Core\Route;
 Route::get("/zf-test/build", fn() => zFramework\Core\Facades\Response::json(["built" => (bool) zFramework\Run::$build, "modules" => array_column(zFramework\Run::$modules, "module"), "own" => count(array_filter(get_included_files(), fn($f) => str_ends_with(strtr($f, "\\\\", "/"), "zFramework/Core/Route.php")))]));
+Route::get("/zf-test/idle", fn() => zFramework\Core\Facades\Response::json(["loaded" => array_values(array_filter(["Facades\\DB", "Facades\\Redis", "Facades\\Mail", "Facades\\Queue", "Facades\\Log", "Facades\\Pusher", "RequestId"], fn($class) => class_exists("zFramework\\Core\\$class", false)))]));
 Route::get("/zf-test/error", fn() => view("zf_loop"));
 ');
 
@@ -65,6 +66,10 @@ $get = function (string $url) use ($port): array {
     return [curl_getinfo($curl, CURLINFO_RESPONSE_CODE), $body];
 };
 $probe = fn(): array => json_decode($get('/zf-test/build')[1], true) ?? [];
+
+test('a page that asks for nothing loads nothing for it', function () use ($get) {
+    same([], json_decode($get('/zf-test/idle')[1], true)['loaded'] ?? null);
+});
 
 test('a request runs on the build, with the same modules', function () use ($terminal, $probe, $debug, $build) {
     $debug(true);

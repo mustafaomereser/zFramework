@@ -534,8 +534,10 @@ class Run
             self::$bootIndex    = \zFramework\Core\Route::currentIndex();
             self::$bootIncluded = count(self::$included);
 
-            \zFramework\Core\View::rememberBoot();
-            \zFramework\Core\Facades\DB::rememberBoot();
+            # Only what boot loaded: under FPM this runs for every request, and a page
+            # that asks nothing of the database does not load its class.
+            foreach ([\zFramework\Core\View::class, \zFramework\Core\Facades\DB::class] as $class)
+                if (class_exists($class, false)) $class::rememberBoot();
             self::rememberEnvironment();
         } catch (\zFramework\Core\ResponseSignal $signal) {
             # A worker boots before any request exists: there is nobody to answer,
