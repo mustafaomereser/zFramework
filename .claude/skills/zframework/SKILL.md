@@ -121,7 +121,7 @@ README.md       107 KB full reference; section numbers below
 | cPanel management (domains, dns, cron, db, mail, ssl) | `cPanel\*` | §18 |
 | Web push notifications (VAPID) | `PushNotification::` | §21 |
 | Live events to the open page (Pusher Channels, private/presence, several apps) | `Pusher::` + `assets/js/pusher.js` (`LivePusher`) | §22 |
-| Working demos of Pusher and push notifications, with their code on the page | `/demo`, `/demo/pusher`, `/demo/push-notification` (`App/Controllers/ExamplesController.php`, deletable) | §21, §22 |
+| Working examples with their code on the page: index advice, a table change, Defer + Queue + log under one request id, `Response::stream()`, throttle, Pusher, push | `/demo` (`modules/Examples`, deletable — see "Starting a new project") | §21, §22 |
 | MySQL backup/restore | `php terminal db backup/restore` | §14 |
 | Seeding | `database/seeders/` + `oncreateSeeder()` on a migration | §2.6 |
 | A query repeating in a loop (N+1) | `/profiling/queries` names the line; **ask the user before fixing**, then follow `references/models.md` | §19 |
@@ -143,6 +143,23 @@ README.md       107 KB full reference; section numbers below
 
 Full signatures: **`references/api.md`** — when unsure about a method's parameters, look there
 rather than guessing.
+
+## Starting a new project
+
+A fresh install carries things that are there to be looked at, not built on. Before the first
+feature, list what is still there and **ask the user which of it may go**; they may be reading it.
+In a project that is already running, leave it alone unless asked.
+
+| What | How |
+|---|---|
+| The `/demo` examples | "Remove what they made" on `/demo` first (it drops `demo_orders` and `demo_products`), then delete `modules/Examples`. Nothing else refers to it: menu entry, routes, views and migrations go with it |
+| The sample blog | delete `modules/Blog`. Its tables (`blogs`, `categories`, `blog_to_categories`) exist only if its migrations ran: `php terminal db diff` lists them, `--prune` asks before dropping |
+| The welcome page | point `/` in `route/web.php` at your own controller. Its terminal runs commands for anyone |
+
+Keep `modules/Profiling` (`/profiling`, `/profiling/queries`) and `modules/Hookshot` unless told otherwise; they are tools.
+After deleting: `php terminal cache clear views`, `php terminal route cache` if the project caches its
+routes, `php terminal build` if it uses one, and open `/`. Code worth copying from the examples:
+`modules/Examples/Controllers/ShopController.php`.
 
 ## The path for a new feature
 

@@ -170,7 +170,7 @@ LivePusher.on('private-examples-user-<?= $userId ?? 'ID' ?>', 'note', n => show(
         body._token = document.querySelector('input[name="_token"]').value;
         const r = await fetch('{{ route("pusher.examples.send") }}', { method: 'POST', body: new URLSearchParams(body), credentials: 'same-origin' });
         const j = await r.json();
-        if (!j.status) $.notify(j.reason || ('HTTP ' + j.http)).show('error');
+        if (!j.status) $.notify('danger').show(esc(j.reason || ('HTTP ' + j.http)));
         return j;
     };
 

@@ -527,7 +527,7 @@ zFramework\Core\Facades\DB\Analyzer\Analyze::init()
 DbCollector::isSelect(string $sql): bool
 Analyze::id(): string                             // a page and its AJAX calls share it; a worker's next request gets a new one
 Analyze::request(): string                        // this request alone
-DbCollector::analyze(DB $db, string $sql, array $data, float $queryTime, ?int $returned = null): void
+DbCollector::analyze(DB $db, string $sql, array $data, float $queryTime, ?int $returned = null): ?array   # what it recorded, null for what is not analyzed
 DbCollector::measureStatement(\PDO $pdo, string $sql, bool $json = false): string   // ANALYZE on MariaDB, EXPLAIN ANALYZE on MySQL
 DbCollector::fingerprint(string $sql): string     // the query's shape: values, placeholder names and IN list length do not count
 ```

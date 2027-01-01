@@ -493,6 +493,8 @@ Attach it on the model: `public $observe = PostObserver::class;`
 
 ## 11. Going to production (short list)
 
+The `/demo` examples and the welcome page should be gone by now: SKILL.md, "Starting a new project".
+
 ```bash
 php terminal security key                # on a fresh install
 php terminal db migrate --seed

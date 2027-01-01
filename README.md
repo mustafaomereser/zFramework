@@ -2836,6 +2836,9 @@ back.
   `app.main` does: those links are green and name the folder when pointed at.
 - **Under php-application-server `Defer::after()` runs once the response is sent** (§7.1), and so does `Queue::push()`
   without a queue driver. The visitor waited for both. An uploaded file is gone by then: move it before.
+- **The `/demo` pages are a module, `modules/Examples`**, with five new ones around a small shop: a slow search and its
+  missing index, a table that changes, what one order did, a live response, a rate limit. Delete the directory and
+  they are gone. A project that has the old ones keeps them.
 - `php terminal security key` creates the key of a new installation; it said there was one. `php terminal run` needs no
   `sockets` extension any more and takes port 8080 where 80 needs root.
 
@@ -4440,8 +4443,7 @@ LivePusher.on('orders', 'created', order => addRow(order));
 
 **See it running:** `/demo/pusher` on a fresh install - chat, ping, a server-fed
 progress bar, private and presence channels, each with its code. `/demo` lists the
-examples; `App/Controllers/ExamplesController.php` and `resource/views/app/pages/examples/`
-are theirs to delete. (The path is `/demo`, not `/examples`, because XAMPP proxies
+examples; all of them live in `modules/Examples`, which is yours to delete. (The path is `/demo`, not `/examples`, because XAMPP proxies
 `/examples` to Tomcat.)
 
 No SDK on either side of the framework: the server talks to Pusher's REST API

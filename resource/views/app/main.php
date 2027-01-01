@@ -3,10 +3,7 @@
 use zFramework\Core\Facades\Lang;
 
 $layout_path = '/' . trim((string) parse_url(uri(), PHP_URL_PATH), '/');
-$layout_menu = array_merge([
-    ['route' => '/', 'title' => _l('lang.home-page')],
-    ['route' => route('examples'), 'title' => _l('lang.examples')],
-], array_values($GLOBALS['menu'] ?? []));
+$layout_menu = array_merge([['route' => '/', 'title' => _l('lang.home-page')]], array_values($GLOBALS['menu'] ?? []));
 $layout_active = function (string $url) use ($layout_path): bool {
     $url = '/' . trim((string) parse_url($url, PHP_URL_PATH), '/');
     return $url === $layout_path || ($url !== '/' && str_starts_with($layout_path, "$url/"));

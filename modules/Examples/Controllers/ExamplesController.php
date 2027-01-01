@@ -1,10 +1,11 @@
 <?php
 
-namespace App\Controllers;
+namespace modules\Examples\Controllers;
 
 use App\Models\PushNotificationSubscriptions;
 use zFramework\Core\Abstracts\Controller;
 use zFramework\Core\Facades\Auth;
+use zFramework\Core\Facades\Config;
 use zFramework\Core\Facades\Pusher;
 use zFramework\Core\Facades\PushNotification\PushNotification;
 use zFramework\Core\Facades\Response;
@@ -12,8 +13,8 @@ use zFramework\Core\Facades\Response;
 /**
  * Working examples of the framework's features, reachable from the welcome
  * page. Each page shows the thing running and the code that runs it - delete
- * the controller, the views and the routes when the application no longer
- * wants them; nothing else depends on them.
+ * modules/Examples when the application no longer wants them; nothing else
+ * depends on it.
  */
 class ExamplesController extends Controller
 {
@@ -25,8 +26,9 @@ class ExamplesController extends Controller
     public function index()
     {
         $app = (string) (config('push-notification.default') ?: 'app');
-        return view('app.pages.examples.index', [
+        return view('Examples.views.index', [
             'pusher' => Pusher::available(),
+            'debug'  => Config::debug(),
             'push'   => (string) config("push-notification.apps.$app.private_key") !== '',
         ]);
     }
@@ -39,7 +41,7 @@ class ExamplesController extends Controller
      */
     public function pusher()
     {
-        return view('app.pages.examples.pusher', [
+        return view('Examples.views.pusher', [
             'configured' => Pusher::available(),
             'client'     => Pusher::available() ? Pusher::client() : [],
         ]);
@@ -59,7 +61,7 @@ class ExamplesController extends Controller
         $configured = ($keys['public_key'] ?? '') !== '' && ($keys['private_key'] ?? '') !== '';
         $model      = new PushNotificationSubscriptions;
 
-        return view('app.pages.examples.push-notification', [
+        return view('Examples.views.push-notification', [
             'configured' => $configured,
             'app'        => $app,
             'stored'     => $configured && $model->connection() ? $model->count() : 0,

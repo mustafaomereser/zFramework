@@ -49,19 +49,19 @@ class DbCollector
      * @param array $data
      * @param float $queryTime
      * @param ?int $returned Rows the query really gave back, where the caller knows.
-     * @return void
+     * @return ?array What was recorded; null for a query that is not analyzed.
      */
-    public static function analyze(DB $db, string $sql, array $data, float $queryTime, ?int $returned = null): void
+    public static function analyze(DB $db, string $sql, array $data, float $queryTime, ?int $returned = null): ?array
     {
-        if (!self::isSelect($sql)) return;
+        if (!self::isSelect($sql)) return null;
 
         # EXPLAIN FORMAT=JSON and the plan shape read below are MySQL/MariaDB's.
         # On another driver the query itself would run (EXPLAIN costs a real
         # plan) and the parser would shrug at the answer - skip honestly instead.
-        if ($db->connection()->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'mysql') return;
+        if ($db->connection()->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'mysql') return null;
 
         # FOUND_ROWS() answers for the statement before it, and that would be ours.
-        if (preg_match('/\bSQL_CALC_FOUND_ROWS\b/i', $sql)) return;
+        if (preg_match('/\bSQL_CALC_FOUND_ROWS\b/i', $sql)) return null;
 
         try {
             $executed = $db->debugSQL($sql, $data);
@@ -112,11 +112,13 @@ class DbCollector
 
             self::summarize($analysis, $tables, $sql, $aliases, $returned, $pdo);
             self::record($analysis);
+            return $analysis;
         } catch (\Throwable $e) {
             # The application's query already succeeded and must not pay for this,
             # but with debug on somebody should be able to find out why a query has
             # no analysis.
             error_log('[zFramework] query analyzer: ' . $e->getMessage());
+            return null;
         }
     }
 

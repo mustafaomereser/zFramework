@@ -394,7 +394,7 @@ class Inspect
         $welcome = array_filter($routes, fn($route) => $route['callback'] === ['App\Controllers\WelcomeController', 'store']);
         if ($welcome) $check('fail', 'the welcome page runs terminal commands for anyone (POST ' . (reset($welcome)['url'] ?: '/') . ')', 'route/web.php: replace the WelcomeController route with your own');
 
-        if (array_filter($routes, fn($route) => is_array($route['callback']) && $route['callback'][0] === 'App\Controllers\ExamplesController')) $check('warn', 'the /demo pages are still routed', 'route/web.php says which lines to delete');
+        if (array_filter($routes, fn($route) => is_array($route['callback']) && in_array($route['callback'][0], ['modules\Examples\Controllers\ExamplesController', 'App\Controllers\ExamplesController']))) $check('warn', 'the /demo pages are still there', 'delete modules/Examples (before 3.6.1: ExamplesController and its routes)');
 
         is_file("$storage_path/routes.cache.php") ? $check('ok', 'routes are cached') : $check('warn', 'routes are not cached', 'php terminal route cache, as the last step of a deploy');
 

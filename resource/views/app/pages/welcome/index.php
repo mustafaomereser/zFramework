@@ -6,7 +6,7 @@
         <p><?= _l('lang.start.lead') ?></p>
         <div class="links">
             <a href="https://github.com/mustafaomereser/zFramework/blob/main/README.md" target="_blank" class="btn btn-brand"><?= _l('lang.start.docs') ?></a>
-            <a href="<?= route('examples') ?>" class="btn border"><?= _l('lang.examples') ?></a>
+            <?php if (isset($GLOBALS['menu']['examples'])) : ?><a href="<?= $GLOBALS['menu']['examples']['route'] ?>" class="btn border"><?= _l('lang.examples') ?></a><?php endif ?>
             <a href="https://github.com/mustafaomereser/zFramework" target="_blank" class="btn border"><i class="fab fa-github me-1"></i> GitHub</a>
         </div>
     </div>
