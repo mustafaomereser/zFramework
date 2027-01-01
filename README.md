@@ -2,9 +2,9 @@
 
 **Easiest, fastest PHP framework. (Simple)**
 
-Everything a web application needs in one package, and still several times faster than Laravel on the same machine:
-7,497 requests/s against 674 (both kept in memory), 4,916 against 575 under PHP-FPM, on four cores with MySQL.
-[How it was measured, and where it loses](docs/benchmark.md).
+Everything a web application needs in one package: database, sign-in, queue, scheduler, mail, push notifications,
+certificates. Two Composer dependencies, and it runs on shared hosting as well as on a server of your own.
+[Benchmark](docs/benchmark.md)
 
 ![PHP](https://img.shields.io/badge/PHP-%3E%3D8.2-blue)
 ![Version](https://img.shields.io/badge/version-3.7.0-green)
