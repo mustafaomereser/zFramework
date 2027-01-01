@@ -2,9 +2,9 @@
 @section('body')
 <div class="zf-head">
     <div>
-        <a href="{{ route('examples') }}" class="zf-back">← Examples</a>
-        <h1>Somebody guesses coupons</h1>
-        <p>A customer mistypes a code twice. A script tries thousands. The same line on the route serves the first and stops the second.</p>
+        <a href="{{ route('examples') }}" class="zf-back">← <?= $t('Examples') ?></a>
+        <h1><?= $t('Somebody guesses coupons') ?></h1>
+        <p><?= $t('A customer mistypes a code twice. A script tries thousands. The same line on the route serves the first and stops the second.') ?></p>
     </div>
 </div>
 
@@ -20,12 +20,12 @@
         <div class="card zf-card">
             <div class="card-body">
                 <form id="form" class="input-group input-group-sm mb-2">
-                    <input name="code" class="form-control" placeholder="Coupon code" autocomplete="off" maxlength="40" aria-label="Coupon code">
-                    <button class="btn btn-primary" type="submit">Use it</button>
+                    <input name="code" class="form-control" placeholder="<?= $t('Coupon code') ?>" autocomplete="off" maxlength="40" aria-label="<?= $t('Coupon code') ?>">
+                    <button class="btn btn-primary" type="submit"><?= $t('Use it') ?></button>
                 </form>
-                <button class="btn btn-sm border mb-3" type="button" id="script">Guess ten, like a script</button>
+                <button class="btn btn-sm border mb-3" type="button" id="script"><?= $t('Guess ten, like a script') ?></button>
                 <div id="tries"></div>
-                <p class="mt-3 mb-0" id="state">Five tries in twenty seconds. <code>WELCOME10</code> is the one that works.</p>
+                <p class="mt-3 mb-0" id="state"><?= $t('Five tries in twenty seconds. <code>WELCOME10</code> is the one that works.') ?></p>
             </div>
         </div>
     </div>
@@ -33,14 +33,14 @@
     <div class="col-lg-5">
         <div class="card zf-card">
             <div class="card-body">
-                <h2 class="card-title">The code</h2>
+                <h2 class="card-title"><?= $t('The code') ?></h2>
 <pre class="zf-code"><code>Route::throttle(5, 20, block: 15)
     ->group(function () {
         Route::post('/coupon',
             [Shop::class, 'couponTry']);
     });</code></pre>
-                <p class="text-secondary mt-3" style="font-size: 14px">The controller knows nothing about it. Past the limit it is not reached at all: the answer is a <code>429</code> with <code>Retry-After</code>, and it costs one small read.</p>
-                <p class="text-secondary mb-0" style="font-size: 14px">Counted per address, or per signed-in user with <code>by: 'token'</code>. The sign-in form of this application has the same line.</p>
+                <p class="text-secondary mt-3" style="font-size: 14px"><?= $t('The controller knows nothing about it. Past the limit it is not reached at all: the answer is a <code>429</code> with <code>Retry-After</code>, and it costs one small read.') ?></p>
+                <p class="text-secondary mb-0" style="font-size: 14px"><?= $t('Counted per address, or per signed-in user with <code>by: \'token\'</code>. The sign-in form of this application has the same line.') ?></p>
             </div>
         </div>
     </div>
@@ -57,7 +57,7 @@
     const wait = seconds => {
         clearInterval(clock);
         const tick = () => {
-            state.innerHTML = seconds > 0 ? `Refused before the controller. Again in <b>${seconds}</b> second(s).` : 'You may try again.';
+            state.innerHTML = seconds > 0 ? shop.say(<?= $js('Refused before the controller. Again in <b>{seconds}</b> second(s).') ?>, { seconds }) : <?= $js('You may try again.') ?>;
             if (seconds-- <= 0) clearInterval(clock);
         };
         tick();
@@ -70,9 +70,9 @@
         const left = answer.headers.get('X-RateLimit-Remaining');
         const refused = answer.status === 429;
 
-        tries.insertAdjacentHTML('beforeend', `<span class="${refused ? 'no' : json.right ? 'yes' : ''}">${shop.esc(code)}: ${refused ? '429' : json.right ? 'valid' : answer.ok ? 'not valid' : answer.status}</span>`);
+        tries.insertAdjacentHTML('beforeend', `<span class="${refused ? 'no' : json.right ? 'yes' : ''}">${shop.esc(code)}: ${refused ? '429' : json.right ? <?= $js('valid') ?> : answer.ok ? <?= $js('not valid') ?> : answer.status}</span>`);
         if (refused) wait(json.try_again_in);
-        else if (answer.ok) { clearInterval(clock); state.textContent = `${left} tries left.`; }
+        else if (answer.ok) { clearInterval(clock); state.textContent = shop.say(<?= $js('{count} tries left.') ?>, { count: left }); }
     };
 
     form.onsubmit = e => { e.preventDefault(); if (form.code.value.trim()) attempt(form.code.value.trim()); };

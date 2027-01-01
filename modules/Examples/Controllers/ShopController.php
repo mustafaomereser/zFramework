@@ -4,6 +4,7 @@ namespace modules\Examples\Controllers;
 
 use modules\Examples\Jobs\PackOrder;
 use modules\Examples\Models\Orders;
+use modules\Examples\Text;
 use modules\Examples\Trace;
 use zFramework\Core\Abstracts\Controller;
 use zFramework\Core\Facades\Config;
@@ -42,7 +43,7 @@ class ShopController extends Controller
     /** GET /demo/slow-query */
     public function slowQuery()
     {
-        return view('Examples.views.slow-query');
+        return view('Examples.views.slow-query', Text::view());
     }
 
     /** POST /demo/slow-query/fill */
@@ -86,7 +87,7 @@ class ShopController extends Controller
 
         # Asked again here rather than taken from the page: what runs is ours.
         $suggestion = $this->find('customer1@example.com')['suggestion'];
-        if (!$suggestion) return Response::json(['status' => 0, 'reason' => 'nothing to suggest, the query has its index']);
+        if (!$suggestion) return Response::json(['status' => 0, 'reason' => Text::get('nothing to suggest, the query has its index')]);
 
         $orders->prepare($suggestion);
         return Response::json(['status' => 1]);
@@ -123,7 +124,7 @@ class ShopController extends Controller
 
     private function noOrders(): ?string
     {
-        return $this->exists('demo_orders') && (new Orders)->count() > 1000 ? null : 'the shop has no orders yet - step 1';
+        return $this->exists('demo_orders') && (new Orders)->count() > 1000 ? null : Text::get('the shop has no orders yet - step 1');
     }
 
     #endregion
@@ -133,7 +134,7 @@ class ShopController extends Controller
     /** GET /demo/table */
     public function table()
     {
-        return view('Examples.views.table', ['columns' => self::COLUMNS, 'chosen' => $this->chosen(), 'code' => $this->code()]);
+        return view('Examples.views.table', Text::view() + ['columns' => self::COLUMNS, 'chosen' => $this->chosen(), 'code' => $this->code()]);
     }
 
     /** POST /demo/table/{step}: write | diff | migrate | drop | reset */
@@ -143,7 +144,7 @@ class ShopController extends Controller
 
         switch ($step) {
             case 'write':
-                if (!$this->write(array_values(array_intersect(array_keys(self::COLUMNS), array_filter((array) request('columns'), 'is_string'))))) return Response::json(['status' => 0, 'reason' => 'modules/Examples/migrations/products/Products.php is not writable']);
+                if (!$this->write(array_values(array_intersect(array_keys(self::COLUMNS), array_filter((array) request('columns'), 'is_string'))))) return Response::json(['status' => 0, 'reason' => Text::get('modules/Examples/migrations/products/Products.php is not writable')]);
                 break;
 
             case 'diff':
@@ -213,7 +214,7 @@ class ShopController extends Controller
     /** GET /demo/order */
     public function order()
     {
-        return view('Examples.views.order', ['queue' => Queue::available()]);
+        return view('Examples.views.order', Text::view() + ['queue' => Queue::available()]);
     }
 
     /** POST /demo/order */
@@ -226,11 +227,11 @@ class ShopController extends Controller
 
         $started = microtime(true);
         $order   = (new Orders)->insert(['email' => 'ada@example.com', 'total' => 52]);
-        Trace::add($trace, 'query', 'the order is saved, number ' . $order['id'], $started);
+        Trace::add($trace, 'query', 'the order is saved, number {number}', $started, ['number' => $order['id']]);
 
         $started = microtime(true);
         $earlier = (new Orders)->where('email', 'ada@example.com')->count();
-        Trace::add($trace, 'query', "this customer has $earlier order(s)", $started);
+        Trace::add($trace, 'query', 'this customer has {count} order(s)', $started, ['count' => $earlier]);
 
         $started = microtime(true);
         Log::info('Order placed', ['order' => $order['id']]);
@@ -259,7 +260,7 @@ class ShopController extends Controller
         usort($events, fn($a, $b) => $a['at'] <=> $b['at']);
 
         $first = $events[0]['at'] ?? 0;
-        foreach ($events as $key => $event) $events[$key]['at'] = round(($event['at'] - $first) * 1000, 2);
+        foreach ($events as $key => $event) $events[$key] = ['at' => round(($event['at'] - $first) * 1000, 2), 'text' => Text::get($event['text'], $event['put'])] + $event;
 
         $kinds = array_column($events, 'kind');
         return Response::json(['status' => 1, 'events' => $events, 'logs' => $logs, 'done' => in_array('defer', $kinds) && in_array('job', $kinds)]);
@@ -272,7 +273,7 @@ class ShopController extends Controller
     /** GET /demo/invoices */
     public function invoices()
     {
-        return view('Examples.views.invoices');
+        return view('Examples.views.invoices', Text::view());
     }
 
     /** POST /demo/invoices */
@@ -295,7 +296,7 @@ class ShopController extends Controller
     /** GET /demo/coupon */
     public function coupon()
     {
-        return view('Examples.views.coupon');
+        return view('Examples.views.coupon', Text::view());
     }
 
     /** POST /demo/coupon - the throttle on the route has already let this one through */
@@ -327,7 +328,7 @@ class ShopController extends Controller
 
     private function notMySQL(): ?string
     {
-        return (new DB('local'))->connection()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? null : 'the query analyzer reads the plans of MySQL and MariaDB only';
+        return (new DB('local'))->connection()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? null : Text::get('the query analyzer reads the plans of MySQL and MariaDB only');
     }
 
     /**

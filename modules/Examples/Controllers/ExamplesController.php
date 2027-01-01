@@ -2,6 +2,7 @@
 
 namespace modules\Examples\Controllers;
 
+use modules\Examples\Text;
 use App\Models\PushNotificationSubscriptions;
 use zFramework\Core\Abstracts\Controller;
 use zFramework\Core\Facades\Auth;
@@ -26,7 +27,7 @@ class ExamplesController extends Controller
     public function index()
     {
         $app = (string) (config('push-notification.default') ?: 'app');
-        return view('Examples.views.index', [
+        return view('Examples.views.index', Text::view() + [
             'pusher' => Pusher::available(),
             'debug'  => Config::debug(),
             'push'   => (string) config("push-notification.apps.$app.private_key") !== '',
@@ -41,7 +42,7 @@ class ExamplesController extends Controller
      */
     public function pusher()
     {
-        return view('Examples.views.pusher', [
+        return view('Examples.views.pusher', Text::view() + [
             'configured' => Pusher::available(),
             'client'     => Pusher::available() ? Pusher::client() : [],
         ]);
@@ -61,7 +62,7 @@ class ExamplesController extends Controller
         $configured = ($keys['public_key'] ?? '') !== '' && ($keys['private_key'] ?? '') !== '';
         $model      = new PushNotificationSubscriptions;
 
-        return view('Examples.views.push-notification', [
+        return view('Examples.views.push-notification', Text::view() + [
             'configured' => $configured,
             'app'        => $app,
             'stored'     => $configured && $model->connection() ? $model->count() : 0,
@@ -80,7 +81,7 @@ class ExamplesController extends Controller
     {
         $app  = (string) (config('push-notification.default') ?: 'app');
         $keys = (array) (config("push-notification.apps.$app") ?: []);
-        if (($keys['public_key'] ?? '') === '' || ($keys['private_key'] ?? '') === '') return Response::json(['status' => 0, 'reason' => "config/push-notification.php apps.$app has no key pair - `php terminal push-notification keys $app`"]);
+        if (($keys['public_key'] ?? '') === '' || ($keys['private_key'] ?? '') === '') return Response::json(['status' => 0, 'reason' => Text::get('config/push-notification.php apps.{app} has no key pair - `php terminal push-notification keys {app}`', ['app' => $app])]);
 
         $payload = [
             'title' => mb_substr(trim((string) request('title')) ?: 'Hello from zFramework', 0, 80),
@@ -106,7 +107,7 @@ class ExamplesController extends Controller
             return Response::json(['status' => 0, 'reason' => get_class($e) . ': ' . $e->getMessage()]);
         }
 
-        if ($result === null) return Response::json(['status' => 0, 'reason' => request('to') === 'user' ? 'sign in first' : 'no subscription matched - subscribe in step 1']);
+        if ($result === null) return Response::json(['status' => 0, 'reason' => request('to') === 'user' ? Text::get('sign in first') : Text::get('no subscription matched - subscribe in step 1')]);
         return Response::json(['status' => 1, 'result' => $result]);
     }
 
@@ -119,7 +120,7 @@ class ExamplesController extends Controller
      */
     public function pusherSend()
     {
-        if (!Pusher::available()) return Response::json(['status' => 0, 'reason' => 'config/pusher.php has no app_id/key/secret - run `php terminal pusher status`']);
+        if (!Pusher::available()) return Response::json(['status' => 0, 'reason' => Text::get('config/pusher.php has no app_id/key/secret - run `php terminal pusher status`')]);
 
         $kind     = (string) request('kind');
         $socketId = request('socket_id') ?: null;
@@ -149,7 +150,7 @@ class ExamplesController extends Controller
                 # signed the subscription, the server only ever names the channel.
                 'private' => Auth::check()
                     ? Pusher::triggerNow('private-examples-user-' . Auth::id(), 'note', ['text' => 'Only you can see this - sent ' . date('H:i:s')])
-                    : ['ok' => false, 'status' => 0, 'body' => '', 'error' => 'sign in first'],
+                    : ['ok' => false, 'status' => 0, 'body' => '', 'error' => Text::get('sign in first')],
 
                 default => ['ok' => false, 'status' => 0, 'body' => '', 'error' => "unknown kind `$kind`"],
             };

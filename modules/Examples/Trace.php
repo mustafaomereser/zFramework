@@ -26,11 +26,12 @@ class Trace
     /**
      * @param string $trace   From start().
      * @param string $kind    route | query | log | queue | answer | defer | job
+     * @param string $text    English, said in the reader's language when it is read.
      * @param float  $started microtime(true) from before the work.
      */
-    public static function add(string $trace, string $kind, string $text, float $started): void
+    public static function add(string $trace, string $kind, string $text, float $started, array $put = []): void
     {
-        $line = ['kind' => $kind, 'text' => $text, 'at' => $started, 'ms' => round((microtime(true) - $started) * 1000, 2)];
+        $line = ['kind' => $kind, 'text' => $text, 'put' => $put, 'at' => $started, 'ms' => round((microtime(true) - $started) * 1000, 2)];
         @file_put_contents(self::directory() . "/$trace.jsonl", json_encode($line, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
     }
 

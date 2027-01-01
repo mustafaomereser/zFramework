@@ -2,9 +2,9 @@
 @section('body')
 <div class="zf-head">
     <div>
-        <a href="{{ route('examples') }}" class="zf-back">← Examples</a>
-        <h1>What one order did</h1>
-        <p>A customer orders. The page answers at once; the receipt and the packing come after. All of it carries the number of the request that started it.</p>
+        <a href="{{ route('examples') }}" class="zf-back">← <?= $t('Examples') ?></a>
+        <h1><?= $t('What one order did') ?></h1>
+        <p><?= $t('A customer orders. The page answers at once; the receipt and the packing come after. All of it carries the number of the request that started it.') ?></p>
     </div>
 </div>
 
@@ -25,12 +25,12 @@
         <div class="card zf-card">
             <div class="card-body">
                 <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-                    <button class="btn btn-primary btn-sm" id="place" type="button">Place an order</button>
-                    <span class="small text-secondary" id="state">Saved into <code>demo_orders</code>.</span>
+                    <button class="btn btn-primary btn-sm" id="place" type="button"><?= $t('Place an order') ?></button>
+                    <span class="small text-secondary" id="state"><?= $t('Saved into <code>demo_orders</code>.') ?></span>
                 </div>
                 <div id="timeline"></div>
                 <div id="logs" hidden>
-                    <h2 class="card-title mt-4">The log, asked for that number</h2>
+                    <h2 class="card-title mt-4"><?= $t('The log, asked for that number') ?></h2>
                     <pre class="demo-out"></pre>
                 </div>
             </div>
@@ -40,27 +40,27 @@
     <div class="col-lg-5">
         <div class="card zf-card">
             <div class="card-body">
-                <h2 class="card-title">The code</h2>
+                <h2 class="card-title"><?= $t('The code') ?></h2>
 <pre class="zf-code"><code>$order = (new Orders)->insert([...]);
 Log::info('Order placed',
           ['order' => $order['id']]);
 
-// this process, once the visitor has the page
+<?= $t('// this process, once the visitor has the page') . "\n" ?>
 Defer::after(fn() => $this->sendReceipt($order));
 
-// kept, retried, run by a worker of its own
+<?= $t('// kept, retried, run by a worker of its own') . "\n" ?>
 Queue::push([PackOrder::class, 'handle'],
             ['order' => $order['id']]);
 
 return Response::json([...]);</code></pre>
-                <p class="text-secondary mt-3" style="font-size: 14px"><b>Which one?</b> What may be lost goes to <code>Defer</code>: a counter, a warm cache. What may not goes to <code>Queue</code>.</p>
+                <p class="text-secondary mt-3" style="font-size: 14px"><?= $t('<b>Which one?</b> What may be lost goes to <code>Defer</code>: a counter, a warm cache. What may not goes to <code>Queue</code>.') ?></p>
                 <p class="text-secondary mb-0" style="font-size: 14px">
                     <?php if ($queue) : ?>
-                        A queue is configured here, so the packing waits for <code>php terminal queue work</code>.
+                        <?= $t('A queue is configured here, so the packing waits for <code>php terminal queue work</code>.') ?>
                     <?php else : ?>
-                        No queue is configured here, so the packing also runs in this process after the response. <code>framework.queue.driver</code> changes that, the code stays.
+                        <?= $t('No queue is configured here, so the packing also runs in this process after the response. <code>framework.queue.driver</code> changes that, the code stays.') ?>
                     <?php endif ?>
-                    The receipt and the packing are pauses that stand for the work.
+                    <?= $t('The receipt and the packing are pauses that stand for the work.') ?>
                 </p>
             </div>
         </div>
@@ -72,7 +72,7 @@ return Response::json([...]);</code></pre>
 @include('Examples.views.shop')
 <script>
 (() => {
-    const names = { route: 'request', query: 'query', log: 'log', queue: 'queue', answer: 'answer', defer: 'after', job: 'job' };
+    const names = { route: <?= $js('request') ?>, query: <?= $js('query') ?>, log: <?= $js('log') ?>, queue: <?= $js('queue') ?>, answer: <?= $js('answer') ?>, defer: <?= $js('after') ?>, job: <?= $js('job') ?> };
     const button = document.getElementById('place'), state = document.getElementById('state'), logs = document.getElementById('logs');
 
     const draw = answer => {
@@ -98,9 +98,9 @@ return Response::json([...]);</code></pre>
             answer = await (await fetch(`<?= route('examples.order.trace', ['trace' => 'TRACE']) ?>?request=${order.request}`.replace('TRACE', order.trace))).json();
             draw(answer);
             const last = Math.round(Math.max(...answer.events.map(event => event.at + event.ms)));
-            state.innerHTML = `The browser waited <b>${waited} ms</b>, the work took <b>${last} ms</b>. Request <code>${shop.esc(order.request)}</code>`
-                + (waited >= last && answer.done ? '<br>This server cannot answer first and go on working (<code>php -S</code> cannot). PHP-FPM, LiteSpeed and php-application-server do.' : '')
-                + (!answer.done && i > 8 ? '<br>The packing waits for <code>php terminal queue work</code>.' : '');
+            state.innerHTML = shop.say(<?= $js('The browser waited <b>{waited} ms</b>, the work took <b>{took} ms</b>. Request <code>{id}</code>') ?>, { waited, took: last, id: shop.esc(order.request) })
+                + (waited >= last && answer.done ? '<br>' + <?= $js('This server cannot answer first and go on working (<code>php -S</code> cannot). PHP-FPM, LiteSpeed and php-application-server do.') ?> : '')
+                + (!answer.done && i > 8 ? '<br>' + <?= $js('The packing waits for <code>php terminal queue work</code>.') ?> : '');
             if (answer.done) break;
             await new Promise(resolve => setTimeout(resolve, 250));
         }

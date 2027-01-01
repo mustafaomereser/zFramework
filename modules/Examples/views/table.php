@@ -2,9 +2,9 @@
 @section('body')
 <div class="zf-head">
     <div>
-        <a href="{{ route('examples') }}" class="zf-back">← Examples</a>
-        <h1>The table has to change</h1>
-        <p>The shop wants to keep count of its stock. One file says what the table looks like; the framework works out the difference.</p>
+        <a href="{{ route('examples') }}" class="zf-back">← <?= $t('Examples') ?></a>
+        <h1><?= $t('The table has to change') ?></h1>
+        <p><?= $t('The shop wants to keep count of its stock. One file says what the table looks like; the framework works out the difference.') ?></p>
     </div>
 </div>
 
@@ -15,8 +15,8 @@
                 <div class="demo-step">
                     <b>1</b>
                     <div>
-                        <h2>Change the file</h2>
-                        <p>Tick a column and the line is written into <code>Products.php</code>, as you would in your editor.</p>
+                        <h2><?= $t('Change the file') ?></h2>
+                        <p><?= $t('Tick a column and the line is written into <code>Products.php</code>, as you would in your editor.') ?></p>
                         <div class="d-flex flex-wrap gap-3" id="columns">
                             <?php foreach ($columns as $name => $line) : ?>
                                 <label class="form-check mb-0"><input class="form-check-input" type="checkbox" value="<?= $name ?>" <?= in_array($name, $chosen) ? 'checked' : null ?>> <code><?= $name ?></code></label>
@@ -27,13 +27,13 @@
                 <div class="demo-step">
                     <b>2</b>
                     <div>
-                        <h2>Look, then apply</h2>
-                        <p>Seeing the difference changes nothing. Applying adds what is missing, and keeps a column the file no longer has until you say so.</p>
+                        <h2><?= $t('Look, then apply') ?></h2>
+                        <p><?= $t('Seeing the difference changes nothing. Applying adds what is missing, and keeps a column the file no longer has until you say so.') ?></p>
                         <div class="d-flex flex-wrap gap-2">
-                            <button class="btn btn-sm border" data-step="diff" type="button">See the difference</button>
-                            <button class="btn btn-sm btn-primary" data-step="migrate" type="button">Apply</button>
-                            <button class="btn btn-sm border text-danger" data-step="drop" type="button">Apply and drop the rest</button>
-                            <button class="btn btn-sm border ms-auto" data-step="reset" type="button">Start over</button>
+                            <button class="btn btn-sm border" data-step="diff" type="button"><?= $t('See the difference') ?></button>
+                            <button class="btn btn-sm btn-primary" data-step="migrate" type="button"><?= $t('Apply') ?></button>
+                            <button class="btn btn-sm border text-danger" data-step="drop" type="button"><?= $t('Apply and drop the rest') ?></button>
+                            <button class="btn btn-sm border ms-auto" data-step="reset" type="button"><?= $t('Start over') ?></button>
                         </div>
                         <pre class="demo-out" id="output" hidden></pre>
                     </div>
@@ -41,8 +41,8 @@
                 <div class="demo-step">
                     <b>3</b>
                     <div>
-                        <h2>The table now</h2>
-                        <div id="rows" class="table-responsive small text-secondary">Not created yet. Apply creates it.</div>
+                        <h2><?= $t('The table now') ?></h2>
+                        <div id="rows" class="table-responsive small text-secondary"><?= $t('Not created yet. Apply creates it.') ?></div>
                     </div>
                 </div>
             </div>
@@ -52,14 +52,14 @@
     <div class="col-lg-5">
         <div class="card zf-card">
             <div class="card-body">
-                <h2 class="card-title">The file</h2>
+                <h2 class="card-title"><?= $t('The file') ?></h2>
                 <p><code>modules/Examples/migrations/products/Products.php</code></p>
                 <pre class="zf-code"><code id="code"><?= e($code) ?></code></pre>
-                <p class="text-secondary mt-3" style="font-size: 14px">There is no second file for the change and none for undoing it. What the buttons run:</p>
+                <p class="text-secondary mt-3" style="font-size: 14px"><?= $t('There is no second file for the change and none for undoing it. What the buttons run:') ?></p>
 <pre class="zf-code"><code>php terminal db diff --path=products
 php terminal db migrate --module=Examples \
                         --path=products</code></pre>
-                <p class="text-secondary mt-3 mb-0" style="font-size: 14px">In a real terminal <code>db migrate</code> asks before it drops a column. A page has nobody to ask, so it keeps the column; <code>--no-ask</code> is the third button.</p>
+                <p class="text-secondary mt-3 mb-0" style="font-size: 14px"><?= $t('In a real terminal <code>db migrate</code> asks before it drops a column. A page has nobody to ask, so it keeps the column; <code>--no-ask</code> is the third button.') ?></p>
             </div>
         </div>
     </div>
@@ -83,7 +83,7 @@ php terminal db migrate --module=Examples \
         output.innerHTML = answer.output;
 
         const rows = answer.rows, table = document.getElementById('rows');
-        table.innerHTML = !rows ? 'Not created yet. Apply creates it.' : !rows.length ? 'Empty.'
+        table.innerHTML = !rows ? <?= $js('Not created yet. Apply creates it.') ?> : !rows.length ? <?= $js('Empty.') ?>
             : '<table class="table table-sm mb-0"><thead><tr>' + Object.keys(rows[0]).map(name => `<th>${shop.esc(name)}</th>`).join('')
             + '</tr></thead><tbody>' + rows.map(row => '<tr>' + Object.values(row).map(value => `<td>${value === null ? '<span class="text-secondary">null</span>' : shop.esc(value)}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
     };

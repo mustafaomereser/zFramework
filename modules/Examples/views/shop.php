@@ -19,6 +19,9 @@
     const shop = {
         esc: text => String(text ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
 
+        say: (text, put = {}) => text.replace(/\{(\w+)\}/g, (all, key) => put[key] ?? all),
+        number: value => Number(value).toLocaleString(document.documentElement.lang),
+
         body(data = {}) {
             const body = new URLSearchParams({ _token: document.querySelector('input[name="_token"]').value });
             for (const [key, value] of Object.entries(data)) [].concat(value).forEach(item => body.append(Array.isArray(value) ? `${key}[]` : key, item));
@@ -30,7 +33,7 @@
             if (button) button.disabled = true;
             try {
                 const answer = await fetch(url, { method: 'POST', body: shop.body(data), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-                const json = await answer.json().catch(() => ({ status: 0, reason: answer.status === 503 ? 'The database does not answer: see database/connections.php.' : `HTTP ${answer.status}` }));
+                const json = await answer.json().catch(() => ({ status: 0, reason: answer.status === 503 ? <?= $js('The database does not answer: see database/connections.php.') ?> : `HTTP ${answer.status}` }));
                 if (!json.status) $.notify('danger').show(shop.esc(json.reason || json.message || `HTTP ${answer.status}`));
                 return json;
             } catch (error) {

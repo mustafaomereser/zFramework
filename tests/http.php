@@ -339,3 +339,19 @@ test('json is answered as json', function () use ($request) {
     same(404, $code);
     contains('application/json', strtolower($headers));
 });
+
+test('the examples speak the language of the visitor', function () use ($request) {
+    if (!is_dir(BASE_PATH . '/modules/Examples')) skip('the examples are deleted');
+
+    # Every text a page asks for has its Turkish one; a missing one would quietly stay English.
+    $turkish = include BASE_PATH . '/modules/Examples/lang/tr.php';
+    foreach ([...glob(BASE_PATH . '/modules/Examples/views/*.php'), ...glob(BASE_PATH . '/modules/Examples/Controllers/*.php')] as $file) {
+        preg_match_all("/(?:\\\$t|\\\$js|Text::get)\\('((?:[^'\\\\]|\\\\.)*)'/", file_get_contents($file), $asked);
+        foreach ($asked[1] as $text) truthy(isset($turkish[$text = stripslashes($text)]), basename($file) . ": $text");
+    }
+
+    $request('/language/tr');
+    contains('Arama yavaşladı', $request('/demo')[2]);
+    $request('/language/en');
+    contains('The search got slow', $request('/demo')[2]);
+});

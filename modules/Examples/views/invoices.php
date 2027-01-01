@@ -2,9 +2,9 @@
 @section('body')
 <div class="zf-head">
     <div>
-        <a href="{{ route('examples') }}" class="zf-back">← Examples</a>
-        <h1>Thirty invoices, live</h1>
-        <p>The end of the month. The list fills while the server is still working, out of one ordinary request.</p>
+        <a href="{{ route('examples') }}" class="zf-back">← <?= $t('Examples') ?></a>
+        <h1><?= $t('Thirty invoices, live') ?></h1>
+        <p><?= $t('The end of the month. The list fills while the server is still working, out of one ordinary request.') ?></p>
     </div>
 </div>
 
@@ -13,12 +13,12 @@
         <div class="card zf-card">
             <div class="card-body">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                    <button class="btn btn-primary btn-sm" id="start" type="button">Make the invoices</button>
-                    <button class="btn btn-sm border" id="stop" type="button" disabled>Stop</button>
+                    <button class="btn btn-primary btn-sm" id="start" type="button"><?= $t('Make the invoices') ?></button>
+                    <button class="btn btn-sm border" id="stop" type="button" disabled><?= $t('Stop') ?></button>
                     <span class="small text-secondary ms-2" id="state"></span>
                 </div>
                 <div class="progress" style="height: 8px"><div class="progress-bar" id="bar" style="width: 0"></div></div>
-                <div class="zf-log" id="list" style="height: 300px"><span class="text-secondary">Nothing yet.</span></div>
+                <div class="zf-log" id="list" style="height: 300px"><span class="text-secondary"><?= $t('Nothing yet.') ?></span></div>
             </div>
         </div>
     </div>
@@ -26,7 +26,7 @@
     <div class="col-lg-5">
         <div class="card zf-card">
             <div class="card-body">
-                <h2 class="card-title">The code</h2>
+                <h2 class="card-title"><?= $t('The code') ?></h2>
 <pre class="zf-code"><code>Response::stream(function () use ($invoices) {
     foreach ($invoices as $invoice) {
         $this->make($invoice);
@@ -35,8 +35,8 @@
 }, 'application/x-ndjson');</code></pre>
 <pre class="zf-code"><code>const answer = await fetch(url, { signal });
 const reader = answer.body.getReader();
-// each read() is what has arrived so far</code></pre>
-                <p class="text-secondary mt-3 mb-0" style="font-size: 14px">Each <code>yield</code> leaves at once. Nothing is collected, so a million rows take the memory of one. When the visitor leaves, the work stops at the next part. Each invoice here is a short pause that stands for the work.</p>
+<?= $t('// each read() is what has arrived so far') ?></code></pre>
+                <p class="text-secondary mt-3 mb-0" style="font-size: 14px"><?= $t('Each <code>yield</code> leaves at once. Nothing is collected, so a million rows take the memory of one. When the visitor leaves, the work stops at the next part. Each invoice here is a short pause that stands for the work.') ?></p>
             </div>
         </div>
     </div>
@@ -51,10 +51,10 @@ const reader = answer.body.getReader();
     let abort;
 
     const show = invoice => {
-        $('list').insertAdjacentHTML('beforeend', `<div class="d-flex justify-content-between"><span>Invoice ${invoice.number}</span><span>${invoice.total}.00</span></div>`);
+        $('list').insertAdjacentHTML('beforeend', `<div class="d-flex justify-content-between"><span>${shop.say(<?= $js('Invoice {number}') ?>, { number: invoice.number })}</span><span>${invoice.total}.00</span></div>`);
         $('list').scrollTop = $('list').scrollHeight;
         $('bar').style.width = (invoice.number / invoice.of * 100) + '%';
-        $('state').textContent = `${invoice.number} of ${invoice.of}, total ${invoice.sum}.00, server memory ${invoice.memory} MB`;
+        $('state').textContent = shop.say(<?= $js('{number} of {of}, total {sum}.00, server memory {memory} MB') ?>, invoice);
     };
 
     $('stop').onclick = () => abort.abort();
@@ -73,10 +73,10 @@ const reader = answer.body.getReader();
                 rest = lines.pop(); // the last one may be half a line
                 lines.forEach(line => show(JSON.parse(line)));
             }
-            $('state').textContent += '. Done.';
+            $('state').textContent += '. ' + <?= $js('Done.') ?>;
         } catch (error) {
             if (error.name !== 'AbortError') jQuery.notify('danger').show(shop.esc(error.message));
-            else $('state').textContent += '. Stopped, and so did the server.';
+            else $('state').textContent += '. ' + <?= $js('Stopped, and so did the server.') ?>;
         }
         $('start').disabled = false; $('stop').disabled = true;
     };
