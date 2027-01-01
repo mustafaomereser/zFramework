@@ -3,6 +3,7 @@
 use zFramework\Core\Facades\Auth;
 
 $signedIn = Auth::check();
+$ready    = $configured && $migrated;
 ?>
 @extends('app.main')
 @section('body')
@@ -19,6 +20,8 @@ $signedIn = Auth::check();
     <div class="zf-note">
         <?= $t('<b>Not configured.</b> Generate a key pair once - <code>php terminal push-notification keys {app}</code> - and paste <code>public_key</code> and <code>private_key</code> into <code>config/push-notification.php</code> under <code>apps.{app}</code>, with a <code>mailto:</code> subject. Then <code>php terminal db migrate</code> for the subscriptions table. No account with anyone is needed; the browser vendor delivers.', ['app' => htmlspecialchars($app)]) ?>
     </div>
+    <?php elseif (!$migrated) : ?>
+    <div class="zf-note"><?= $t('<b>One step left.</b> The subscriptions have no table yet: <code>php terminal db migrate</code>, then reload this page.') ?></div>
     <?php endif ?>
 
     <div class="zf-facts">
@@ -38,8 +41,8 @@ $signedIn = Auth::check();
                     <h2 class="card-title"><i class="fad fa-bell-plus me-2 text-secondary"></i><?= $t('1. Subscribe this browser') ?></h2>
                     <p><?= $t('Registers <code>/service-worker.js</code>, asks for permission (once - a "no" is not asked again until the user changes it in site settings), and stores the subscription with the topic <code>demo</code>. Chrome, Firefox, Edge, Safari 16.4+; https or localhost only.') ?></p>
                     <div class="d-flex flex-wrap gap-2 mb-2">
-                        <button class="btn btn-primary btn-sm" id="sub-btn" <?= $configured ? '' : 'disabled' ?>><?= $t('Subscribe') ?></button>
-                        <button class="btn btn-sm border" id="unsub-btn" <?= $configured ? '' : 'disabled' ?>><?= $t('Unsubscribe') ?></button>
+                        <button class="btn btn-primary btn-sm" id="sub-btn" <?= $ready ? '' : 'disabled' ?>><?= $t('Subscribe') ?></button>
+                        <button class="btn btn-sm border" id="unsub-btn" <?= $ready ? '' : 'disabled' ?>><?= $t('Unsubscribe') ?></button>
                     </div>
                     <div class="zf-log" id="sub-log"><div class="text-secondary small"><?= $t('nothing yet') ?></div></div>
                 </div>
@@ -70,10 +73,10 @@ await PushNotification.unsubscribe();</code></pre>
                         </div>
                         <input type="hidden" name="endpoint" id="endpoint">
                         <div class="d-flex flex-wrap gap-2">
-                            <button class="btn btn-primary btn-sm" data-to="browser" <?= $configured ? '' : 'disabled' ?>><?= $t('This browser') ?></button>
-                            <button class="btn btn-sm border" data-to="user" <?= $configured && $signedIn ? '' : 'disabled' ?> title="<?= $signedIn ? $t('every device you subscribed with') : $t('sign in first') ?>"><?= $t('Me, every device') ?></button>
-                            <button class="btn btn-sm border" data-to="topic" <?= $configured ? '' : 'disabled' ?>><?= $t('Topic demo') ?></button>
-                            <button class="btn btn-sm border" data-to="all" <?= $configured ? '' : 'disabled' ?>><?= $t('Everyone') ?></button>
+                            <button class="btn btn-primary btn-sm" data-to="browser" <?= $ready ? '' : 'disabled' ?>><?= $t('This browser') ?></button>
+                            <button class="btn btn-sm border" data-to="user" <?= $ready && $signedIn ? '' : 'disabled' ?> title="<?= $signedIn ? $t('every device you subscribed with') : $t('sign in first') ?>"><?= $t('Me, every device') ?></button>
+                            <button class="btn btn-sm border" data-to="topic" <?= $ready ? '' : 'disabled' ?>><?= $t('Topic demo') ?></button>
+                            <button class="btn btn-sm border" data-to="all" <?= $ready ? '' : 'disabled' ?>><?= $t('Everyone') ?></button>
                         </div>
                     </form>
                     <div class="zf-log" id="send-log"><div class="text-secondary small"><?= $t('nothing yet') ?></div></div>

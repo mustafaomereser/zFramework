@@ -147,6 +147,7 @@ return [
     'refused: {reason}' => 'reddedildi: {reason}',
     'Reach this browser after the tab is closed. Subscribe here, then send from here, from another tab, or from the terminal.' => 'Sekme kapandıktan sonra da bu tarayıcıya ulaş. Buradan abone ol, sonra buradan, başka sekmeden ya da terminalden gönder.',
     '<b>Not configured.</b> Generate a key pair once - <code>php terminal push-notification keys {app}</code> - and paste <code>public_key</code> and <code>private_key</code> into <code>config/push-notification.php</code> under <code>apps.{app}</code>, with a <code>mailto:</code> subject. Then <code>php terminal db migrate</code> for the subscriptions table. No account with anyone is needed; the browser vendor delivers.' => '<b>Ayarlı değil.</b> Bir kez anahtar çifti üret, <code>php terminal push-notification keys {app}</code>; <code>public_key</code> ve <code>private_key</code> değerlerini <code>config/push-notification.php</code> içinde <code>apps.{app}</code> altına, <code>mailto:</code> ile başlayan bir subject ile yapıştır. Sonra abonelik tablosu için <code>php terminal db migrate</code>. Kimsede hesap açman gerekmez; teslimatı tarayıcıyı yapan şirket yapar.',
+    '<b>One step left.</b> The subscriptions have no table yet: <code>php terminal db migrate</code>, then reload this page.' => '<b>Bir adım kaldı.</b> Aboneliklerin tablosu henüz yok: <code>php terminal db migrate</code>, sonra sayfayı yenile.',
     'browser' => 'tarayıcı',
     'permission' => 'izin',
     'this browser' => 'bu tarayıcı',

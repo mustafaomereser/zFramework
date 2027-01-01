@@ -60,13 +60,25 @@ class ExamplesController extends Controller
         $keys = (array) (config("push-notification.apps.$app") ?: []);
 
         $configured = ($keys['public_key'] ?? '') !== '' && ($keys['private_key'] ?? '') !== '';
-        $model      = new PushNotificationSubscriptions;
+        $stored     = $mine = 0;
+        $migrated   = true;
+
+        # Nothing is stored before there are keys, so the database is not asked either.
+        if ($configured) try {
+            $model  = new PushNotificationSubscriptions;
+            $stored = $model->count();
+            if (Auth::check()) $mine = $model->where('user_id', Auth::id())->count();
+        } catch (\Exception $e) {
+            if ($e->getCode() !== 1001) throw $e; # 1001: the table is not there
+            $migrated = false;
+        }
 
         return view('Examples.views.push-notification', Text::view() + [
             'configured' => $configured,
+            'migrated'   => $migrated,
             'app'        => $app,
-            'stored'     => $configured && $model->connection() ? $model->count() : 0,
-            'mine'       => $configured && Auth::check() ? $model->where('user_id', Auth::id())->count() : 0,
+            'stored'     => $stored,
+            'mine'       => $mine,
         ]);
     }
 
