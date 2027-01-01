@@ -235,8 +235,8 @@ test('an array pages through the shipped view like a table does', function () {
     $html = \zFramework\Core\Helpers\_Array::paginate(range(1, 8280))['links']();
     unset($_REQUEST['page'], $_GET['page']);
 
-    same(11, substr_count($html, 'page-link'), 'four arrows and seven pages');
-    same(2, substr_count($html, '...'));
+    same(13, substr_count($html, 'page-link'), 'four arrows, seven pages and two gaps');
+    same(2, substr_count($html, '…'));
     contains('page=414', $html);
     same(false, str_contains($html, 'Warning'));
 });
