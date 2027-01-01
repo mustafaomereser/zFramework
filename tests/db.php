@@ -317,6 +317,11 @@ class ZfTestMany extends Model
         $this->table = Test::table('many');
         parent::__construct();
     }
+
+    public function kin(array $row)
+    {
+        return $this->belongsTo(self::class, $row['kind']);
+    }
 }
 
 $pdo  = (new DB(Test::db()))->connection();
@@ -345,6 +350,19 @@ test('chunk hands over every row once, in key order, whatever the callback does 
     same(200, $done);
     same(range(1, 200), $seen);
     same(250, $many->count(), 'and nothing of it is left on the object');
+});
+
+test('get() puts a relation into the rows without a second copy of them', function () {
+    $get = fn() => (new ZfTestMany)->closureMode(false)->with('kin')->get();
+    $get();
+    gc_collect_cycles();
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
+    $rows   = $get();
+    $kept   = memory_get_usage() - $before;
+    $peak   = memory_get_peak_usage() - $before;
+    same($rows[0]['kind'], $rows[0]['kin']['id'] ?? null);
+    truthy($peak < $kept * 1.5, "$peak bytes at the peak for $kept");
 });
 
 test('chunk: limit caps it, select and with() work, a join does not lose a row at the cut', function () {

@@ -1451,9 +1451,10 @@ class DB
     }
 
     /**
-     * Rows as get() hands them out: closures on, relations loaded.
+     * Rows as get() hands them out: closures on, relations loaded. By reference: with
+     * the caller holding them as well, changing a row would copy each one.
      */
-    private function dress(array $rows, bool $keyed = true): array
+    private function dress(array &$rows, bool $keyed = true): array
     {
         if ($this->setClosures && $keyed) $rows = $this->setClosures($rows);
 
