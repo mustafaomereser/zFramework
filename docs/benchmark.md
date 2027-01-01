@@ -113,8 +113,10 @@ Then 15 minutes of steady load: 8 million requests, no worker died, and the memo
 
 - **Small servers:** on one core Beego is 34 % faster and Laravel Rust 18 %.
 - **Reading one record:** on four cores Beego 18,884, Laravel Rust 12,161, zFramework 11,097.
+- **Inserts:** Beego 7,124, Laravel Rust 6,062, zFramework 3,979.
+- **An empty page:** Beego 100,843, Laravel Rust 70,200, zFramework 53,306.
 - **Pages that wait for another service:** Go and Rust answer 3 to 4 times as many.
-- **Memory:** 45 MB on the application server and 30 MB under FPM, against about 18 MB for Go and Rust.
+- **Memory:** 45 MB on the application server (54 MB after five minutes) and 30 MB under FPM, against about 18 MB for Go and Rust.
 - **The application server is new.** It has been through hard tests, not through months on a real site. It needs Linux and a
   server of your own; on Windows and shared hosting FPM or Apache stays.
 
